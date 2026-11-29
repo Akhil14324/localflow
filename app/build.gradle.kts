@@ -65,6 +65,39 @@ android {
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
+// ---- Fallback native lib (plain armv8-a, no dotprod) for older mid-range chips -------------------
+// The main lib is built with armv8.2-a+fp16+dotprod via externalNativeBuild. CPUs without dotprod
+// (e.g. Cortex-A53/A73 devices) would crash with SIGILL, so a second lib is built here and the
+// app picks one at runtime from /proc/cpuinfo (see WhisperJni.kt).
+val fallbackOut = layout.buildDirectory.dir("fallbackJni")
+val buildFallbackNative = tasks.register("buildFallbackNative") {
+    val nativeDir = rootProject.file("native")
+    val outDir = fallbackOut.get().asFile
+    val sdk = android.sdkDirectory
+    val ndk = android.ndkDirectory
+    inputs.dir(nativeDir.resolve("whisper.cpp/src")); inputs.file(nativeDir.resolve("CMakeLists.txt")); inputs.file(nativeDir.resolve("whisper_jni.cpp"))
+    outputs.dir(outDir)
+    doLast {
+        val cmake = sdk.resolve("cmake/3.22.1/bin/cmake").absolutePath
+        val ninja = sdk.resolve("cmake/3.22.1/bin/ninja").absolutePath
+        val bdir = outDir.resolve("_build"); bdir.mkdirs()
+        val libDir = outDir.resolve("arm64-v8a"); libDir.mkdirs()
+        fun run(vararg c: String) {
+            val r = ProcessBuilder(*c).redirectErrorStream(true).start()
+            val out = r.inputStream.bufferedReader().readText()
+            if (r.waitFor() != 0) throw GradleException("fallback native build failed:\n" + out.takeLast(3000))
+        }
+        run(cmake, "-S", nativeDir.absolutePath, "-B", bdir.absolutePath, "-G", "Ninja", "-DCMAKE_MAKE_PROGRAM=$ninja",
+            "-DCMAKE_TOOLCHAIN_FILE=${ndk.resolve("build/cmake/android.toolchain.cmake")}",
+            "-DANDROID_ABI=arm64-v8a", "-DANDROID_PLATFORM=android-26", "-DANDROID_STL=c++_shared",
+            "-DCMAKE_BUILD_TYPE=Release", "-DLOCALFLOW_ARM_ARCH=armv8-a", "-DLOCALFLOW_LIB_NAME=localflow_jni_v8",
+            "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${libDir.absolutePath}")
+        run(cmake, "--build", bdir.absolutePath, "--target", "localflow_jni_v8")
+    }
+}
+android.sourceSets.getByName("main").jniLibs.srcDir(fallbackOut)
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(buildFallbackNative) }
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
     implementation(composeBom)

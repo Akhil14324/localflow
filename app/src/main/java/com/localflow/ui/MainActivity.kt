@@ -241,7 +241,7 @@ private fun TryTab() {
     val scope = rememberCoroutineScope()
     var recorder by remember { mutableStateOf<Recorder?>(null) }
     var output by remember { mutableStateOf("") }
-    var info by remember { mutableStateOf("whisper: " + runCatching { WhisperJni.version() }.getOrElse { "native lib failed: ${it.message}" }) }
+    var info by remember { mutableStateOf("whisper: " + runCatching { WhisperJni.version() + " [" + WhisperJni.libVariant + "]" }.getOrElse { "native lib failed: ${it.message}" }) }
     var busy by remember { mutableStateOf(false) }
     val hasAsset = remember { runCatching { ctx.assets.open("jfk.wav").close(); true }.getOrDefault(false) }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}

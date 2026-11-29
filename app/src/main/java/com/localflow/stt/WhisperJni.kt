@@ -1,8 +1,19 @@
 package com.localflow.stt
 
+import java.io.File
+
 /** Native bridge. Names must match native/whisper_jni.cpp (kept by ProGuard rules). */
 object WhisperJni {
-    init { System.loadLibrary("localflow_jni") }
+    /** True if the CPU supports ARMv8.2 dot-product instructions (needed by the fast build). */
+    private fun cpuHasDotProd(): Boolean = try {
+        File("/proc/cpuinfo").useLines { lines ->
+            lines.any { it.startsWith("Features") && " asimddp" in it.replace("\t", " ") }
+        }
+    } catch (_: Exception) { false }
+
+    val libVariant: String = if (cpuHasDotProd()) "localflow_jni" else "localflow_jni_v8"
+
+    init { System.loadLibrary(libVariant) }
 
     external fun version(): String
     external fun systemInfo(): String

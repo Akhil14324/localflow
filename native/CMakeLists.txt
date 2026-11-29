@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.22.1)
 project(localflow_native LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
+# ggml must always be optimised, even in Gradle "debug" builds, or inference is unusably slow.
+set(CMAKE_BUILD_TYPE "Release" CACHE STRING "" FORCE)
+if(NOT DEFINED LOCALFLOW_LIB_NAME)
+    set(LOCALFLOW_LIB_NAME localflow_jni)
+endif()
 
 # --- whisper.cpp build options (CPU only, no examples, no OpenMP) ---
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
@@ -19,8 +24,8 @@ set(GGML_CPU_ARM_ARCH ${LOCALFLOW_ARM_ARCH} CACHE STRING "" FORCE)
 
 add_subdirectory(whisper.cpp ${CMAKE_CURRENT_BINARY_DIR}/whisper EXCLUDE_FROM_ALL)
 
-add_library(localflow_jni SHARED whisper_jni.cpp)
-target_include_directories(localflow_jni PRIVATE whisper.cpp/include whisper.cpp/ggml/include)
-target_link_libraries(localflow_jni whisper log)
-target_compile_options(localflow_jni PRIVATE -O3 -fvisibility=hidden)
-target_link_options(localflow_jni PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
+add_library(${LOCALFLOW_LIB_NAME} SHARED whisper_jni.cpp)
+target_include_directories(${LOCALFLOW_LIB_NAME} PRIVATE whisper.cpp/include whisper.cpp/ggml/include)
+target_link_libraries(${LOCALFLOW_LIB_NAME} whisper log)
+target_compile_options(${LOCALFLOW_LIB_NAME} PRIVATE -O3 -fvisibility=hidden)
+target_link_options(${LOCALFLOW_LIB_NAME} PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
