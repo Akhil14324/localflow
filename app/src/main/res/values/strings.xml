@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">LocalFlow</string>
+    <string name="ime_name">LocalFlow Voice</string>
+</resources>
