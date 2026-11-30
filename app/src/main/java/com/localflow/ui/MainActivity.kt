@@ -54,17 +54,18 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Setup", "Models", "Settings", "Try it")
+    val tabs = listOf("Setup", "Keyboard", "Voice", "Models", "Try it")
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopAppBar(title = { Text("LocalFlow") })
-        TabRow(selectedTabIndex = tab) {
+        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
             tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 0 -> SetupTab()
-                1 -> ModelsTab()
+                1 -> KeyboardTab()
                 2 -> SettingsTab()
+                3 -> ModelsTab()
                 else -> TryTab()
             }
         }
@@ -109,7 +110,7 @@ private fun SetupTab() {
         Text("Offline voice dictation. Nothing leaves your phone - this app has no internet permission.",
             style = MaterialTheme.typography.bodyMedium)
         StepCard(1, "Allow microphone", micOk, "Grant permission") { permLauncher.launch(Manifest.permission.RECORD_AUDIO) }
-        StepCard(2, "Enable the LocalFlow keyboard", enabled, "Open keyboard settings") {
+        StepCard(2, "Enable the LocalFlow keyboard (typing + voice)", enabled, "Open keyboard settings") {
             ctx.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         }
         StepCard(3, "Select LocalFlow as the active keyboard", selected, "Choose keyboard") { imm.showInputMethodPicker() }
@@ -119,7 +120,7 @@ private fun SetupTab() {
         importMsg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         Text("Tip: you can also copy the model with  adb push ggml-base.en-q5_1.bin /sdcard/Android/data/com.localflow/files/models/",
             style = MaterialTheme.typography.bodySmall)
-        Text("Usage: in any app, switch to the LocalFlow keyboard (keyboard icon / system picker), hold the mic, speak, release.",
+        Text("Typing: use it like any keyboard - glide across letters, slide on the space bar to move the cursor, tap the pencil for copy/paste. Voice: hold the mic key, speak, release. Customise everything in the Keyboard tab.",
             style = MaterialTheme.typography.bodySmall)
     }
 }

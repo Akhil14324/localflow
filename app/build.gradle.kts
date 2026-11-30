@@ -15,9 +15,9 @@ android {
         applicationId = "com.localflow"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.1"
-        ndk { abiFilters += "arm64-v8a" }
+        versionCode = 3
+        versionName = "1.1.0"
+        ndk { abiFilters += (project.findProperty("testAbi") as String? ?: "arm64-v8a") }
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_shared")
@@ -62,7 +62,14 @@ android {
         jniLibs.useLegacyPackaging = false
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests {
+            isReturnDefaultValues = true; isIncludeAndroidResources = true
+            // Robolectric UI tests: use a pre-downloaded framework jar if present (offline / rate-limited networks)
+            val dir = System.getenv("ROBOLECTRIC_DEPS_DIR") ?: "/home/user/robo-deps"
+            if (File(dir).isDirectory) all { it.systemProperty("robolectric.offline", "true"); it.systemProperty("robolectric.dependency.dir", dir) }
+        }
+    }
 }
 
 // ---- Fallback native lib (plain armv8-a, no dotprod) for older mid-range chips -------------------
@@ -95,8 +102,10 @@ val buildFallbackNative = tasks.register("buildFallbackNative") {
         run(cmake, "--build", bdir.absolutePath, "--target", "localflow_jni_v8")
     }
 }
-android.sourceSets.getByName("main").jniLibs.srcDir(fallbackOut)
-tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(buildFallbackNative) }
+if (project.findProperty("testAbi") == null) {
+    android.sourceSets.getByName("main").jniLibs.srcDir(fallbackOut)
+    tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(buildFallbackNative) }
+}
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
@@ -111,4 +120,9 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

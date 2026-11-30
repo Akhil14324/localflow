@@ -1,6 +1,7 @@
-# LocalFlow - offline voice dictation keyboard for Android
+# LocalFlow - offline typing + voice keyboard for Android
 
-Hold the mic, speak, release: cleaned-up text appears in whatever text field you are in.
+A full keyboard (QWERTY, glide typing, themes, cursor control, copy/paste panel) with built-in offline voice dictation:
+hold the mic, speak, release, and cleaned-up text appears in whatever text field you are in.
 Speech recognition is whisper.cpp running on the phone. The app **does not declare the INTERNET permission**,
 so it cannot send anything off the device.
 
@@ -41,14 +42,25 @@ Two native libraries are built: `liblocalflow_jni.so` (armv8.2-a+fp16+dotprod, f
 `liblocalflow_jni_v8.so` (plain armv8-a). The app picks one at runtime from `/proc/cpuinfo`, so phones without
 dot-product instructions do not crash.
 
+## Typing keyboard features
+
+- QWERTY with number row, symbol pages, long-press accents/numbers, shift + caps lock, double-space full stop, auto-capitalise.
+- **Glide typing** (shape matching against a bundled 20,000-word list) with up to 3 alternative words in the suggestion bar; word suggestions while tapping.
+- **Space bar cursor**: slide on the space bar to move the cursor; turn on *Select* in the edit panel to select text while sliding.
+- **Edit panel** (pencil icon): select all, cut, copy, paste, undo, redo, arrows, home/end, delete word, and clipboard history (last 15 copied items, kept in memory only, never written to disk).
+- **Voice**: mic key on the bottom row (hold to dictate), or the voice panel (toolbar mic icon). Same offline Whisper engine as before.
+- **Themes and customisation** (Keyboard tab, with a live typeable preview): 7 themes incl. pure-black AMOLED, every colour editable, key size/gap/corner/border, font and text size, one-handed mode, vibration strength, click sound, long-press delay, glide trail, toolbar buttons and more.
+- Word list: google-10000-english `20k.txt` (derived from the Google Trillion Word Corpus, MIT licence), https://github.com/first20hours/google-10000-english
+
 ## Layout
 
 ```
 app/src/main/java/com/localflow/
-  ime/       LocalFlowIME + KeyboardView      audio/   Recorder (AudioRecord), Vad (energy VAD)
+  ime/       LocalFlowIME                     kb/      typing view, layouts, glide decoder, themes, panels
+  audio/   Recorder (AudioRecord), Vad (energy VAD)
   stt/       WhisperEngine, WhisperJni        text/    PostProcessor (pure Kotlin, unit tested)
   models/    ModelManager                     settings/ DataStore preferences
-  ui/        Compose: Setup, Models, Settings, Try it
+  ui/        Compose: Setup, Keyboard, Voice, Models, Try it
 native/      CMakeLists.txt, whisper_jni.cpp, whisper.cpp (submodule)
 ```
 

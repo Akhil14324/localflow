@@ -11,7 +11,8 @@ object WhisperJni {
         }
     } catch (_: Exception) { false }
 
-    val libVariant: String = if (cpuHasDotProd()) "localflow_jni" else "localflow_jni_v8"
+    val libVariant: String =
+        if (android.os.Build.SUPPORTED_ABIS.firstOrNull() != "arm64-v8a" || cpuHasDotProd()) "localflow_jni" else "localflow_jni_v8"
 
     init { System.loadLibrary(libVariant) }
 

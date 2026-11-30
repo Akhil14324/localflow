@@ -31,3 +31,13 @@ NOT verified (needs a real device - see checklist in the hand-off message):
 9. Spoken commands (all of them, including new line / new paragraph) are behind one setting, default off, per the plan wording.
 10. Battery benchmark over 20 dictations and peak RAM measurements are logged (`WhisperEngine` logs RTF and native heap per call, tag `WhisperEngine`)
     but could not be collected without a device. Use `adb logcat -s WhisperEngine`.
+
+## v1.1.0: typing keyboard
+
+11. **Scope change requested by the user**: the IME is now a full typing keyboard plus the voice features (plan section 4.1 / section 9 originally said voice-only, no QWERTY).
+12. **Suggestions are prefix completions only; there is no autocorrect** (a wrong autocorrect is worse than none). Glide decoding is shape matching + word frequency;
+    on simulated finger paths (jitter + cut corners) over 31 common words it gets the word first 24/31 and in the top 3 31/31. Real fingers are noisier: expect lower numbers until tuned on a device.
+13. Language: English only (bundled list). No emoji panel, no other layouts (QWERTZ/AZERTY/Dvorak) yet.
+14. Undo/redo send Ctrl+Z / Ctrl+Shift+Z; apps that ignore those key events will not undo. Cut/copy/paste/select-all use the app's own context-menu actions first, Ctrl+key as fallback.
+15. Added the `VIBRATE` permission (normal, no network) for adjustable key vibration. `INTERNET` is still absent.
+16. `-PtestAbi=x86_64` builds an emulator-only variant (used for UI testing in the build sandbox); release builds are arm64-only.

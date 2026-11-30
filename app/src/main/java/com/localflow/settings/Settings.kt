@@ -6,6 +6,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import com.localflow.kb.KbConfig
 
 private val Context.store by preferencesDataStore("localflow_settings")
 
@@ -31,6 +32,7 @@ object K {
     val removeYouKnow = booleanPreferencesKey("remove_you_know")
     val spokenCommands = booleanPreferencesKey("spoken_commands")
     val dictionary = stringPreferencesKey("dictionary")
+    val kbConfig = stringPreferencesKey("kb_config")
 }
 
 object SettingsRepo {
@@ -49,6 +51,10 @@ object SettingsRepo {
             dictionary = p[K.dictionary] ?: d.dictionary,
         )
     }
+
+    fun kbFlow(ctx: Context): Flow<KbConfig> = ctx.applicationContext.store.data.map { KbConfig.decode(it[K.kbConfig]) }
+    suspend fun getKb(ctx: Context): KbConfig = kbFlow(ctx).first()
+    suspend fun setKb(ctx: Context, cfg: KbConfig) { set(ctx, K.kbConfig, cfg.encode()) }
 
     suspend fun get(ctx: Context): Prefs = flow(ctx).first()
 
