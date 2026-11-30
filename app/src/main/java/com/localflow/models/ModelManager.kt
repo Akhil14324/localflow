@@ -28,7 +28,7 @@ object ModelManager {
         val b = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
         if (b.getInt(0) != GGML_MAGIC) return "Not a whisper.cpp ggml model (bad magic number)"
         val audioState = b.getInt(12)
-        val mels = b.getInt(36)
+        val mels = b.getInt(40)   // header: magic, n_vocab, n_audio_ctx, n_audio_state(12) ... n_text_layer(36), n_mels(40), ftype(44)
         if (audioState !in AUDIO_STATES || (mels != 80 && mels != 128)) return "Unsupported or corrupted model header"
         return null
     }
