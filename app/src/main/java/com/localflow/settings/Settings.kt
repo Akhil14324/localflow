@@ -19,6 +19,7 @@ data class Prefs(
     val removeFillers: Boolean = true,
     val removeYouKnow: Boolean = false,
     val spokenCommands: Boolean = false,
+    val endWithPeriod: Boolean = false,      // keep Whisper's full stop at the end of a dictation
     val dictionary: String = "claude code=>Claude Code",
 )
 
@@ -31,6 +32,7 @@ object K {
     val removeFillers = booleanPreferencesKey("remove_fillers")
     val removeYouKnow = booleanPreferencesKey("remove_you_know")
     val spokenCommands = booleanPreferencesKey("spoken_commands")
+    val endWithPeriod = booleanPreferencesKey("end_with_period")
     val dictionary = stringPreferencesKey("dictionary")
     val kbConfig = stringPreferencesKey("kb_config")
 }
@@ -48,6 +50,7 @@ object SettingsRepo {
             removeFillers = p[K.removeFillers] ?: d.removeFillers,
             removeYouKnow = p[K.removeYouKnow] ?: d.removeYouKnow,
             spokenCommands = p[K.spokenCommands] ?: d.spokenCommands,
+            endWithPeriod = p[K.endWithPeriod] ?: d.endWithPeriod,
             dictionary = p[K.dictionary] ?: d.dictionary,
         )
     }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.localflow.audio.Recorder
 import com.localflow.audio.Vad
+import com.localflow.kb.DictHolder
 import com.localflow.models.ModelManager
 import com.localflow.settings.SettingsRepo
 import com.localflow.stt.EngineHost
@@ -46,6 +47,8 @@ object Pipeline {
                     removeYouKnow = prefs.removeYouKnow,
                     spokenCommands = prefs.spokenCommands,
                     dictionary = PostProcessor.parseDictionary(prefs.dictionary),
+                    keepFinalPeriod = prefs.endWithPeriod,
+                    isProperNoun = { w -> DictHolder.lm?.let { lm -> val id = lm.id(w); id != 0 && lm.display(id).firstOrNull()?.isUpperCase() == true } ?: false },
                 )
             )
             val text = proc.process(raw, textBefore())

@@ -82,4 +82,29 @@ class PostProcessorTest {
     @Test fun noLeadingSpaceAfterSpace() = assertFalse(PostProcessor.needsLeadingSpace("hello ", "world"))
     @Test fun noLeadingSpaceBeforePunctuation() = assertFalse(PostProcessor.needsLeadingSpace("hello", ", world"))
     @Test fun noLeadingSpaceAfterNewline() = assertFalse(PostProcessor.needsLeadingSpace("hello\n", "world"))
+
+    // --- voice dictation case/punctuation (Whisper capitalises every phrase and ends it with a full stop) -----------
+    private fun voice(raw: String, before: CharSequence?, keepPeriod: Boolean = false, proper: Set<String> = setOf("london", "monday")) =
+        PostProcessor(PostProcessor.Options(keepFinalPeriod = keepPeriod, isProperNoun = { it in proper })).process(raw, before)
+
+    @Test fun midSentenceSpeechIsLowerCase() = assertEquals("to the market", voice("To the market.", "I want to go "))
+    @Test fun midSentenceAfterCommaIsLowerCase() = assertEquals("and then we left", voice("And then we left.", "We arrived, "))
+    @Test fun startOfFieldIsCapitalised() = assertEquals("Hello there", voice("hello there.", ""))
+    @Test fun afterFullStopIsCapitalised() = assertEquals("Next one", voice("next one.", "Done. "))
+    @Test fun afterNewlineIsCapitalised() = assertEquals("Next", voice("next", "line one\n"))
+    @Test fun midSentenceKeepsI() = assertEquals("I think so", voice("I think so.", "well "))
+    @Test fun midSentenceKeepsIApostrophe() = assertEquals("I'm here", voice("I'm here.", "yes "))
+    @Test fun midSentenceKeepsAcronym() = assertEquals("NASA launched it", voice("NASA launched it.", "then "))
+    @Test fun midSentenceKeepsProperNoun() = assertEquals("London is big", voice("London is big.", "I think "))
+    @Test fun midSentenceKeepsMixedCase() = assertEquals("iPhone is out", voice("iPhone is out.", "the "))
+    @Test fun finalFullStopDroppedByDefault() = assertEquals("Hello there", voice("Hello there.", null))
+    @Test fun finalQuestionMarkKept() = assertEquals("How are you?", voice("How are you?", null))
+    @Test fun finalFullStopKeptWhenWanted() = assertEquals("Hello there.", voice("Hello there.", null, keepPeriod = true))
+    @Test fun ellipsisKept() = assertEquals("Well...", voice("Well...", null))
+    @Test fun innerFullStopsKept() = assertEquals("Hi. How are you", voice("Hi. How are you.", null))
+    @Test fun twoDictationsInARowReadNaturally() {
+        val first = voice("I want to go.", "")                                   // "I want to go"
+        val second = voice("To the market.", "$first ")                        // continues the sentence
+        assertEquals("I want to go to the market", "$first $second")
+    }
 }

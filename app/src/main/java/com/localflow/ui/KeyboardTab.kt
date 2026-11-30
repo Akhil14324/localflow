@@ -137,6 +137,7 @@ fun KeyboardSettings(cfg: KbConfig, onChange: (KbConfig) -> Unit) {
 
         Section("Typing") {
             SwitchRow("Auto-capitalise", "Follows the app's own rules (sentence starts)", cfg.autoCap) { update(cfg.copy(autoCap = it)) }
+            SwitchRow("Capital letter on every word when an app asks", "Some name/title fields ask for it. Off = capitals only at the start of sentences", cfg.capEveryWord) { update(cfg.copy(capEveryWord = it)) }
             SwitchRow("Double-space adds a full stop", null, cfg.doubleSpacePeriod) { update(cfg.copy(doubleSpacePeriod = it)) }
             SwitchRow("Suggestions", "Word completions and next-word prediction in the bar above the keys", cfg.suggestions) { update(cfg.copy(suggestions = it)) }
             SwitchRow("Autocorrect", "Fixes typos when you press space. Backspace right after undoes it", cfg.autocorrect) { update(cfg.copy(autocorrect = it)) }

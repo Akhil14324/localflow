@@ -159,7 +159,7 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
         val ic = currentInputConnection
         if (ic == null) { r.setSuggestions(Strip(emptyList(), -1)); return }
         val info = currentInputEditorInfo
-        val caps = kb.autoCap && !passwordField && info != null && ic.getCursorCapsMode(info.inputType) != 0
+        val caps = kb.autoCap && !passwordField && info != null && ic.getCursorCapsMode(Caps.requested(info.inputType, kb.capEveryWord)) != 0
         r.setAutoShift(caps)
         if (!kb.suggestions || noSuggest) { r.setSuggestions(Strip(emptyList(), -1)); return }
         r.setSuggestions(editor.suggestions())

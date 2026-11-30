@@ -13,6 +13,10 @@ class PostProcessor(private val options: Options = Options()) {
         val removeYouKnow: Boolean = false,
         val spokenCommands: Boolean = false,
         val dictionary: List<Pair<String, String>> = emptyList(),
+        /** Whisper ends every phrase with a full stop; keep it only if the user asked for that. */
+        val keepFinalPeriod: Boolean = true,
+        /** Words whose capital letter must survive mid-sentence (names, "I", places...). Receives the lower-case word. */
+        val isProperNoun: (String) -> Boolean = { false },
     )
 
     /** @param textBefore text before the cursor (null/empty = start of field). */
@@ -22,7 +26,8 @@ class PostProcessor(private val options: Options = Options()) {
         if (options.removeFillers) t = removeFillers(t)
         t = collapse(t)
         if (options.spokenCommands) t = applyCommands(t)
-        t = capitalizeIfSentenceStart(t, textBefore)
+        if (!options.keepFinalPeriod) t = dropFinalPeriod(t)
+        t = fixCase(t, textBefore)
         t = applyDictionary(t)
         return t.trim(' ', '\t')
     }
@@ -86,11 +91,28 @@ class PostProcessor(private val options: Options = Options()) {
     }
 
     // ---- step 5 -------------------------------------------------------------------------------
-    private fun capitalizeIfSentenceStart(s: String, before: CharSequence?): String {
-        if (s.isEmpty() || !atSentenceStart(before)) return s
+    /** Whisper always starts with a capital and ends with a full stop. Keep the capital only where a keyboard would put one. */
+    private fun dropFinalPeriod(s: String): String =
+        if (s.endsWith(".") && !s.endsWith("..") && !s.endsWith("...")) s.dropLast(1).trimEnd() else s
+
+    private fun fixCase(s: String, before: CharSequence?): String {
+        if (s.isEmpty()) return s
         val i = s.indexOfFirst { it.isLetter() }
         if (i < 0 || s.substring(0, i).any { it.isLetterOrDigit() }) return s
-        return s.substring(0, i) + s[i].uppercaseChar() + s.substring(i + 1)
+        return if (atSentenceStart(before)) s.substring(0, i) + s[i].uppercaseChar() + s.substring(i + 1)
+        else lowerFirstWord(s, i)
+    }
+
+    /** Mid-sentence: "To the market" -> "to the market", but keep "I", "I'm", acronyms and proper nouns. */
+    private fun lowerFirstWord(s: String, i: Int): String {
+        var j = i
+        while (j < s.length && (s[j].isLetter() || (s[j] == '\'' && j + 1 < s.length && s[j + 1].isLetter()))) j++
+        val word = s.substring(i, j)
+        if (word == "I" || word.startsWith("I'")) return s
+        if (word.length > 1 && word.all { it.isUpperCase() }) return s                 // acronym
+        if (word.length > 1 && word.drop(1).any { it.isUpperCase() }) return s         // iPhone, McDonald
+        if (options.isProperNoun(word.lowercase())) return s
+        return s.substring(0, i) + word[0].lowercaseChar() + s.substring(i + 1)
     }
 
     // ---- step 6 -------------------------------------------------------------------------------

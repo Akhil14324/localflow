@@ -67,3 +67,10 @@ NOT verified (needs a real device - see checklist in the hand-off message):
 23. **UI rework:** chevron opens separate pills (Clipboard, Text editing, Themes, Voice, One-handed, Settings); each opens its own panel with a header; Gboard-like arrow pad; clipboard as cards.
     Row height 52 dp (was 46), bottom gap default 10 dp, and the keyboard pads itself by the navigation-bar inset when the window reports one. Not verified on a phone: the inset behaviour and the real key size feel.
 24. Long-press on the full stop now shows only `!` `.` `?` (comma unchanged), as requested. Floating keyboard and per-pill resize are not implemented.
+
+## v1.3.1: capital letters after every gap
+25. **Report:** every new piece of text started with a capital letter. **Cause:** voice dictation. Whisper capitalises the first word of every phrase and ends it with a full stop, and the post-processor only ever *added* capitals,
+    so each dictation after a pause looked like a new sentence. **Fix:** dictated text is lower-cased at the start when the cursor is mid-sentence (keeping "I", "I'm", acronyms, mixed-case words and proper nouns known to the language model);
+    Whisper's final full stop is dropped unless "End each dictation with a full stop" is on (Voice tab); `?`, `!` and `...` are kept.
+    Typing auto-capitalise was verified against real Android text fields: only at the start of a field and after `. ` `? ` `! `. Apps can ask for a capital on every word (name/title fields); that is now ignored unless
+    "Capital letter on every word when an app asks" is turned on (Keyboard tab -> Typing).

@@ -50,6 +50,7 @@ data class KbConfig(
     // typing behaviour
     val autoCap: Boolean = true, val doubleSpacePeriod: Boolean = true, val suggestions: Boolean = true,
     val autocorrect: Boolean = true, val nextWord: Boolean = true, val blockOffensive: Boolean = true,
+    val capEveryWord: Boolean = false,       // obey apps that ask for a capital on every word (names, titles); off = capitals only at sentence starts
     // glide
     val glide: Boolean = true, val trail: Boolean = true, val trailDp: Int = 6, val glideSpace: Boolean = true,
     // space bar
@@ -78,7 +79,7 @@ data class KbConfig(
         p("toolbarEdit", toolbarEdit); p("toolbarVoice", toolbarVoice); p("toolbarSettings", toolbarSettings)
         p("haptic", haptic); p("hapticMs", hapticMs); p("sound", sound); p("soundVol", soundVol); p("longPressMs", longPressMs)
         p("autoCap", autoCap); p("doubleSpacePeriod", doubleSpacePeriod); p("suggestions", suggestions)
-        p("autocorrect", autocorrect); p("nextWord", nextWord); p("blockOffensive", blockOffensive)
+        p("autocorrect", autocorrect); p("nextWord", nextWord); p("blockOffensive", blockOffensive); p("capEveryWord", capEveryWord)
         p("glide", glide); p("trail", trail); p("trailDp", trailDp); p("glideSpace", glideSpace)
         p("spaceCursor", spaceCursor); p("cursorDp", cursorDp); p("ver", ver)
     }
@@ -111,7 +112,7 @@ data class KbConfig(
                 soundVol = i("soundVol", d.soundVol, 5, 100), longPressMs = i("longPressMs", d.longPressMs, 150, 800),
                 autoCap = b("autoCap", d.autoCap), doubleSpacePeriod = b("doubleSpacePeriod", d.doubleSpacePeriod),
                 suggestions = b("suggestions", d.suggestions), autocorrect = b("autocorrect", d.autocorrect),
-                nextWord = b("nextWord", d.nextWord), blockOffensive = b("blockOffensive", d.blockOffensive),
+                nextWord = b("nextWord", d.nextWord), blockOffensive = b("blockOffensive", d.blockOffensive), capEveryWord = b("capEveryWord", d.capEveryWord),
                 glide = b("glide", d.glide), trail = b("trail", d.trail), trailDp = i("trailDp", d.trailDp, 2, 14), glideSpace = b("glideSpace", d.glideSpace),
                 spaceCursor = b("spaceCursor", d.spaceCursor), cursorDp = i("cursorDp", d.cursorDp, 6, 40), ver = 2,
             )
