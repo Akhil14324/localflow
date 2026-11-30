@@ -309,6 +309,20 @@ class KeyboardRoot(ctx: Context, private val host: KeyboardHost) : FrameLayout(c
         applyConfig(cfg)
     }
 
+    /** Height is decided by the keys/toolbar only. The popup overlay is then sized to match, so it can never stretch the keyboard to full screen. */
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val w = MeasureSpec.getSize(widthSpec)
+        column.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        val h = column.measuredHeight
+        setMeasuredDimension(w, h)
+        overlay.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        column.layout(0, 0, r - l, column.measuredHeight)
+        overlay.layout(0, 0, r - l, b - t)
+    }
+
     fun applyConfig(c: KbConfig) {
         cfg = c
         val t = c.theme

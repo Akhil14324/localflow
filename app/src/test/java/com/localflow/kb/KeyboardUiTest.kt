@@ -68,6 +68,19 @@ class KeyboardUiTest {
         assertEquals(1080, root.width)
     }
 
+    /** The IME window measures its input view with AT_MOST screen height. The keyboard must not grow to fill it (bug: keyboard drawn at the top of the screen). */
+    @Test fun keyboardStaysCompactWhenWindowOffersFullScreenHeight() {
+        val ctx = ApplicationProvider.getApplicationContext<Application>()
+        val root = KeyboardRoot(ctx, Rec()); root.applyConfig(KbConfig())
+        root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST))
+        assertTrue("keyboard measured ${root.measuredHeight}px of a 2400px screen", root.measuredHeight in 700..1000)
+        for (m in KeyboardRoot.Mode.values()) {
+            root.setMode(m)
+            root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST))
+            assertTrue("$m measured ${root.measuredHeight}px", root.measuredHeight in 700..1000)
+        }
+    }
+
     @Test fun tapTypesLetter() {
         val (root, rec) = setup()
         val tv = root.typing; val p = center(tv, 'q')
