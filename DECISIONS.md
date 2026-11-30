@@ -35,9 +35,21 @@ NOT verified (needs a real device - see checklist in the hand-off message):
 ## v1.1.0: typing keyboard
 
 11. **Scope change requested by the user**: the IME is now a full typing keyboard plus the voice features (plan section 4.1 / section 9 originally said voice-only, no QWERTY).
-12. **Suggestions are prefix completions only; there is no autocorrect** (a wrong autocorrect is worse than none). Glide decoding is shape matching + word frequency;
-    on simulated finger paths (jitter + cut corners) over 31 common words it gets the word first 24/31 and in the top 3 31/31. Real fingers are noisier: expect lower numbers until tuned on a device.
+12. (superseded by 17) Glide decoding is shape matching + language-model context; on simulated finger paths (jitter + cut corners) over 31 common words it gets the word first 29/31 and in the top 3 31/31. Real fingers are noisier: expect lower numbers until tuned on a device.
 13. Language: English only (bundled list). No emoji panel, no other layouts (QWERTZ/AZERTY/Dvorak) yet.
 14. Undo/redo send Ctrl+Z / Ctrl+Shift+Z; apps that ignore those key events will not undo. Cut/copy/paste/select-all use the app's own context-menu actions first, Ctrl+key as fallback.
 15. Added the `VIBRATE` permission (normal, no network) for adjustable key vibration. `INTERNET` is still absent.
 16. `-PtestAbi=x86_64` builds an emulator-only variant (used for UI testing in the build sandbox); release builds are arm64-only.
+
+## v1.2.0: language model, autocorrect, next-word prediction
+
+17. Replaced the 20k-word list with an on-device **trigram language model** (assets/lm.bin, 18 MB, 71,000 words, stupid backoff, 8-bit log-probs),
+    built by `tools/lm` from open casual + web text (casual text weighted 4x). Not a neural model: Gboard's is larger, trained on far more data and learns per user.
+18. **Autocorrect** = candidates from a deletion-neighbourhood index, scored by `log2 P(word | previous words) - keyboard-aware edit cost`, applied only if the typed word is
+    not in the vocabulary / learned words, beats "leave as typed" by a margin and beats the runner-up by 1.5 bits. Never corrects capitalised mid-sentence words (names), acronyms, words with digits.
+    Backspace right after a correction restores the typed word and remembers it.
+19. **Measured on held-out chat text** (1,200+ samples, synthetic typos that keep the first letter: adjacent key, transposition, missing/doubled/extra letter), `LmEvalTest`:
+    next word: top-1 23%, top-3 39%; completion after 2 letters: top-1 54%, top-3 65%; autocorrect: 85% fixed correctly, 1.8% fixed wrongly, 13% left alone.
+    On real out-of-vocabulary tokens (names, slang, rare words, real typos) about 6% are changed (most are genuine typos such as "becasue", some are slang such as "homie"). Typing the word twice or undoing the correction stops it.
+    Not measured: real fingers on a real phone, other writing styles (e.g. code, other languages). Real-word errors (their/there, form/from) are not corrected.
+20. Memory/time (build machine): model loads in ~150-350 ms, one suggestion lookup ~0.14 ms, ~35 MB heap. Phone numbers are unmeasured.

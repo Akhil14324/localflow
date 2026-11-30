@@ -35,7 +35,8 @@ class WordDictionary(val words: List<String>) {
 /** Shape-matching glide ("swipe") decoder: compares the finger path with the ideal path through each candidate word's keys. */
 class GlideDecoder(private val dict: WordDictionary) {
 
-    fun decode(path: List<Pt>, centers: Map<Char, Pt>, keyW: Float, max: Int = 3): List<String> {
+    /** [ctx] (optional) returns log2 P(word | previous words); it replaces the plain frequency prior. [exclude] words are never returned. */
+    fun decode(path: List<Pt>, centers: Map<Char, Pt>, keyW: Float, max: Int = 3, ctx: ((String) -> Float)? = null, exclude: (String) -> Boolean = { false }): List<String> {
         if (path.size < 2 || centers.isEmpty() || keyW <= 0f) return emptyList()
         val userLen = length(path)
         if (userLen < keyW * 0.8f) return emptyList()
@@ -48,7 +49,7 @@ class GlideDecoder(private val dict: WordDictionary) {
 
         val scored = ArrayList<Pair<String, Float>>()
         for (c in startKeys) for (w in dict.startingWith(c)) {
-            if (w.length < 2 || w.length > 18 || w.last() !in endKeys) continue
+            if (w.length < 2 || w.length > 18 || w.last() !in endKeys || exclude(w)) continue
             val poly = ArrayList<Pt>(w.length)
             var prev = ' '
             var ok = true
@@ -63,7 +64,7 @@ class GlideDecoder(private val dict: WordDictionary) {
             // the first and last letters matter most: penalise a template that ends/starts away from the finger
             val ends = (dist(user[0], tmpl[0]) + dist(user[N - 1], tmpl[N - 1])) / keyW
             val lenPenalty = abs(ln((userLen / tLen).coerceIn(0.2f, 5f)))
-            val prior = 0.10f * ln(dict.rankOf(w).toFloat() + 2f)
+            val prior = if (ctx != null) -0.07f * ctx(w).coerceAtLeast(-30f) else 0.10f * ln(dict.rankOf(w).toFloat() + 2f)
             scored += w to (shape + 0.5f * ends + 0.6f * lenPenalty + prior)
         }
         scored.sortBy { it.second }

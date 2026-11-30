@@ -33,11 +33,11 @@ private class PreviewHost(private val text: MutableState<String>, private val sh
     override fun onGlobe(long: Boolean) {}
     override fun onMic(down: Boolean) {}
     override fun onGlide(path: List<Pt>, centers: Map<Char, Pt>, keyW: Float, shift: Int) {
-        val w = DictHolder.decoder?.decode(path, centers, keyW, 1)?.firstOrNull() ?: return
+        val w = DictHolder.decoder?.decode(path, centers, keyW, 1, null)?.firstOrNull() ?: return
         val cased = when (shift) { 2 -> w.uppercase(); 1 -> w.replaceFirstChar { it.uppercaseChar() }; else -> w }
         text.value += cased + " "
     }
-    override fun onSuggestion(word: String) {}
+    override fun onSuggestion(s: Sug) {}
     override fun onEditAction(a: EditAction) {}
     override fun onSelectMode(on: Boolean) {}
     override fun onOpenSettings() {}
@@ -135,7 +135,14 @@ fun KeyboardSettings(cfg: KbConfig, onChange: (KbConfig) -> Unit) {
         Section("Typing") {
             SwitchRow("Auto-capitalise", "Follows the app's own rules (sentence starts)", cfg.autoCap) { update(cfg.copy(autoCap = it)) }
             SwitchRow("Double-space adds a full stop", null, cfg.doubleSpacePeriod) { update(cfg.copy(doubleSpacePeriod = it)) }
-            SwitchRow("Word suggestions", "Completions from the built-in 20,000-word list", cfg.suggestions) { update(cfg.copy(suggestions = it)) }
+            SwitchRow("Suggestions", "Word completions and next-word prediction in the bar above the keys", cfg.suggestions) { update(cfg.copy(suggestions = it)) }
+            SwitchRow("Autocorrect", "Fixes typos when you press space. Backspace right after undoes it", cfg.autocorrect) { update(cfg.copy(autocorrect = it)) }
+            SwitchRow("Next-word prediction", "Suggests the next word before you type it", cfg.nextWord) { update(cfg.copy(nextWord = it)) }
+            SwitchRow("Hide offensive words in suggestions", null, cfg.blockOffensive) { update(cfg.copy(blockOffensive = it)) }
+            val ctxLocal = LocalContext.current
+            var cleared by remember { mutableStateOf(false) }
+            OutlinedButton(onClick = { DictHolder.clearLearned(ctxLocal); cleared = true }) { Text(if (cleared) "Learned words cleared" else "Forget words learned from my typing") }
+            Text("Learned words stay on this phone only (never uploaded - the app has no internet access).", style = MaterialTheme.typography.bodySmall)
         }
 
         Section("Glide typing") {

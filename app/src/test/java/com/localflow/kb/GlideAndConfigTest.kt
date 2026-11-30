@@ -6,7 +6,7 @@ import java.io.File
 import kotlin.random.Random
 
 class GlideAndConfigTest {
-    private val dict by lazy { WordDictionary.parse(File("src/main/assets/words.txt").readLines().asSequence()) }
+    private val dict get() = TestLm.dict
     private val centers = Layouts.normalizedLetterCenters()
 
     /** A plausible finger path: polyline through key centres, corners cut (Chaikin), sampled with jitter. */
@@ -57,6 +57,7 @@ class GlideAndConfigTest {
     }
     @Test fun completeEmptyPrefix() = assertTrue(WordDictionary(listOf("a")).complete("", 3).isEmpty())
     @Test fun realDictionaryCompletes() = assertTrue(dict.complete("beaut", 3).any { it.startsWith("beaut") })
+    @Test fun glideWordsAreLowercaseLetters() = assertTrue(dict.words.all { w -> w.all { it in 'a'..'z' } && w.length >= 2 })
     @Test fun currentWordExtraction() {
         assertEquals("hel", Suggest.currentWord("say hel"))
         assertEquals("", Suggest.currentWord("say hello "))

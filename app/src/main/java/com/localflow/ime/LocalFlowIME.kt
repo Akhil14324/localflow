@@ -48,7 +48,7 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
     private var selectMode = false
 
     // typing state
-    private val editor = TextEditor({ currentInputConnection }, { kb }, { DictHolder.dict }, { DictHolder.decoder })
+    private val editor = TextEditor({ currentInputConnection }, { kb }, { DictHolder.predictor }, { DictHolder.decoder }, { DictHolder.user }, { !passwordField && !noSuggest })
     private val clips = ArrayList<String>()
     private var clipListener: ClipboardManager.OnPrimaryClipChangedListener? = null
 
@@ -69,7 +69,10 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
             prefs = SettingsRepo.get(this@LocalFlowIME)
             kb = SettingsRepo.getKb(this@LocalFlowIME); root?.applyConfig(kb)
         }
-        scope.launch(Dispatchers.Default) { try { DictHolder.load(this@LocalFlowIME) } catch (_: Exception) {} }
+        scope.launch(Dispatchers.Default) {
+            try { DictHolder.load(this@LocalFlowIME) } catch (_: Throwable) {}
+            withContext(Dispatchers.Main) { afterEdit() }       // show predictions as soon as the model is ready
+        }
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val l = ClipboardManager.OnPrimaryClipChangedListener {
             try {
@@ -112,6 +115,7 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        DictHolder.user?.saveIfDirty(force = true)
         cancelRecording()
     }
 
@@ -129,6 +133,7 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
     }
 
     override fun onDestroy() {
+        DictHolder.user?.saveIfDirty(force = true)
         cancelRecording()
         clipListener?.let { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).removePrimaryClipChangedListener(it) }
         scope.cancel()
@@ -152,17 +157,18 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
     private fun afterEdit() {
         val r = root ?: return
         val ic = currentInputConnection
-        if (ic == null) { r.setSuggestions(emptyList()); return }
+        if (ic == null) { r.setSuggestions(Strip(emptyList(), -1)); return }
         val info = currentInputEditorInfo
         val caps = kb.autoCap && !passwordField && info != null && ic.getCursorCapsMode(info.inputType) != 0
         r.setAutoShift(caps)
-        if (!kb.suggestions || noSuggest) { r.setSuggestions(emptyList()); return }
+        if (!kb.suggestions || noSuggest) { r.setSuggestions(Strip(emptyList(), -1)); return }
         r.setSuggestions(editor.suggestions())
     }
 
     override fun onText(text: String) { editor.text(text) }
 
     override fun onBackspace() {
+        if (editor.backspace()) return          // undid an autocorrect
         editor.forgetLast()
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
     }
@@ -171,7 +177,7 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
 
     override fun onEnter() {
         val ic = currentInputConnection ?: return
-        editor.forgetLast()
+        editor.beforeEnter()
         val info = currentInputEditorInfo
         val action = info?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
         val noEnterAction = info?.imeOptions?.and(EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
@@ -195,7 +201,7 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
         editor.glide(path, centers, keyW, shift)?.let { root?.setSuggestions(it) }
     }
 
-    override fun onSuggestion(word: String) { editor.pickSuggestion(word) }
+    override fun onSuggestion(s: Sug) { editor.pickSuggestion(s) }
 
     // ==================================================================================================
     // Edit panel (select all / cut / copy / paste / undo / cursor keys)

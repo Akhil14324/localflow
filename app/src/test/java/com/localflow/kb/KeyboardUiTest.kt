@@ -29,7 +29,7 @@ class KeyboardUiTest {
         override fun onGlobe(long: Boolean) { log += "GLOBE:$long" }
         override fun onMic(down: Boolean) { log += "MIC:$down" }
         override fun onGlide(path: List<Pt>, centers: Map<Char, Pt>, keyW: Float, shift: Int) { glide = path; glideCenters = centers; glideKeyW = keyW; log += "GLIDE:$shift" }
-        override fun onSuggestion(word: String) {}
+        override fun onSuggestion(s: Sug) {}
         override fun onEditAction(a: EditAction) { log += "EDIT:$a" }
         override fun onSelectMode(on: Boolean) { log += "SEL:$on" }
         override fun onOpenSettings() { log += "SETTINGS" }
@@ -221,6 +221,6 @@ class KeyboardUiTest {
 }
 
 object DictHolderTestSupport {
-    val dict by lazy { WordDictionary.parse(File("src/main/assets/words.txt").readLines().asSequence()) }
+    val dict: WordDictionary get() = TestLm.dict
     fun load() { dict.words.size }
 }

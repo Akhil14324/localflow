@@ -49,6 +49,7 @@ data class KbConfig(
     val haptic: Boolean = true, val hapticMs: Int = 12, val sound: Boolean = false, val soundVol: Int = 50, val longPressMs: Int = 350,
     // typing behaviour
     val autoCap: Boolean = true, val doubleSpacePeriod: Boolean = true, val suggestions: Boolean = true,
+    val autocorrect: Boolean = true, val nextWord: Boolean = true, val blockOffensive: Boolean = true,
     // glide
     val glide: Boolean = true, val trail: Boolean = true, val trailDp: Int = 6, val glideSpace: Boolean = true,
     // space bar
@@ -76,6 +77,7 @@ data class KbConfig(
         p("toolbarEdit", toolbarEdit); p("toolbarVoice", toolbarVoice); p("toolbarSettings", toolbarSettings)
         p("haptic", haptic); p("hapticMs", hapticMs); p("sound", sound); p("soundVol", soundVol); p("longPressMs", longPressMs)
         p("autoCap", autoCap); p("doubleSpacePeriod", doubleSpacePeriod); p("suggestions", suggestions)
+        p("autocorrect", autocorrect); p("nextWord", nextWord); p("blockOffensive", blockOffensive)
         p("glide", glide); p("trail", trail); p("trailDp", trailDp); p("glideSpace", glideSpace)
         p("spaceCursor", spaceCursor); p("cursorDp", cursorDp)
     }
@@ -106,7 +108,8 @@ data class KbConfig(
                 haptic = b("haptic", d.haptic), hapticMs = i("hapticMs", d.hapticMs, 3, 60), sound = b("sound", d.sound),
                 soundVol = i("soundVol", d.soundVol, 5, 100), longPressMs = i("longPressMs", d.longPressMs, 150, 800),
                 autoCap = b("autoCap", d.autoCap), doubleSpacePeriod = b("doubleSpacePeriod", d.doubleSpacePeriod),
-                suggestions = b("suggestions", d.suggestions),
+                suggestions = b("suggestions", d.suggestions), autocorrect = b("autocorrect", d.autocorrect),
+                nextWord = b("nextWord", d.nextWord), blockOffensive = b("blockOffensive", d.blockOffensive),
                 glide = b("glide", d.glide), trail = b("trail", d.trail), trailDp = i("trailDp", d.trailDp, 2, 14), glideSpace = b("glideSpace", d.glideSpace),
                 spaceCursor = b("spaceCursor", d.spaceCursor), cursorDp = i("cursorDp", d.cursorDp, 6, 40),
             )

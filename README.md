@@ -50,7 +50,11 @@ dot-product instructions do not crash.
 - **Edit panel** (pencil icon): select all, cut, copy, paste, undo, redo, arrows, home/end, delete word, and clipboard history (last 15 copied items, kept in memory only, never written to disk).
 - **Voice**: mic key on the bottom row (hold to dictate), or the voice panel (toolbar mic icon). Same offline Whisper engine as before.
 - **Themes and customisation** (Keyboard tab, with a live typeable preview): 7 themes incl. pure-black AMOLED, every colour editable, key size/gap/corner/border, font and text size, one-handed mode, vibration strength, click sound, long-press delay, glide trail, toolbar buttons and more.
-- Word list: google-10000-english `20k.txt` (derived from the Google Trillion Word Corpus, MIT licence), https://github.com/first20hours/google-10000-english
+- **Predictions (offline language model, 71,000 words, trigrams):** next-word suggestions, completions that use the previous words, and
+  **autocorrect** that understands which keys are neighbours (backspace right after a correction undoes it and teaches the keyboard that word).
+  Glide typing also uses the previous words to choose between look-alike words. Names/slang you type twice are learned and stored only on the phone
+  (Keyboard tab -> Typing -> "Forget words learned from my typing"). Offensive words are hidden from suggestions by default.
+  Built from open text (see `tools/lm/README.md`); measured quality is in `DECISIONS.md`.
 
 ## Layout
 

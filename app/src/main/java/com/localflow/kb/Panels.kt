@@ -25,7 +25,7 @@ enum class KbState { IDLE, RECORDING, TRANSCRIBING, ERROR, DISABLED }
 enum class EditAction { SELECT_ALL, CUT, COPY, PASTE, UNDO, REDO, LEFT, RIGHT, UP, DOWN, HOME, END, DELETE_WORD }
 
 interface KeyboardHost : TypingHost {
-    fun onSuggestion(word: String)
+    fun onSuggestion(s: Sug)
     fun onEditAction(a: EditAction)
     fun onSelectMode(on: Boolean)
     fun onOpenSettings()
@@ -266,6 +266,7 @@ class KeyboardRoot(ctx: Context, private val host: KeyboardHost) : FrameLayout(c
     private val strip = FrameLayout(ctx)
     private val slotRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
     private val slots = Array(3) { TextView(ctx) }
+    private var slotItems = arrayOfNulls<Sug>(3)
     private val statusLabel = TextView(ctx)
     private var cfg = KbConfig()
     var mode = Mode.TYPE
@@ -290,7 +291,7 @@ class KeyboardRoot(ctx: Context, private val host: KeyboardHost) : FrameLayout(c
         slots.forEach { s ->
             s.gravity = Gravity.CENTER; s.maxLines = 1; s.textSize = 16f; s.setPadding(dp(6), 0, dp(6), 0)
             s.ellipsize = android.text.TextUtils.TruncateAt.END; s.isClickable = true
-            s.setOnClickListener { if (s.text.isNotEmpty()) host.onSuggestion(s.text.toString()) }
+            s.setOnClickListener { slotItems[slots.indexOf(s)]?.let { host.onSuggestion(it) } }
             slotRow.addView(s, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
         }
         strip.addView(slotRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -350,7 +351,20 @@ class KeyboardRoot(ctx: Context, private val host: KeyboardHost) : FrameLayout(c
         if (m != Mode.TYPE) { overlay.hidePreview(); overlay.hideAlts() }
     }
 
-    fun setSuggestions(list: List<String>) { for (i in slots.indices) slots[i].text = list.getOrNull(i) ?: "" }
+    fun setSuggestions(strip: Strip) {
+        val items = strip.items
+        val start = if (items.size == 1) 1 else 0
+        slotItems = arrayOfNulls(3)
+        for (i in items.indices) slotItems[start + i] = items[i]
+        val tf = typefaceFor(cfg.font)
+        for (i in slots.indices) {
+            val it = slotItems[i]
+            slots[i].text = it?.display ?: ""
+            val primary = it != null && strip.primary >= 0 && i == start + strip.primary
+            slots[i].setTypeface(tf, if (primary) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            slots[i].setTextColor(if (it?.kind == Sug.Kind.LITERAL) cfg.theme.hint else cfg.theme.suggestionText)
+        }
+    }
     fun setAutoShift(on: Boolean) = typing.setAutoShift(on)
     fun setClips(list: List<String>) = edit.setClips(list)
     fun setLevel(l: Float) = voicePad.setLevel(l)
