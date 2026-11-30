@@ -73,7 +73,12 @@ class TypingView(context: Context, private val host: TypingHost) : View(context)
     private val icons = HashMap<Int, android.graphics.drawable.Drawable?>()
     private var typeface: Typeface = Typeface.DEFAULT
 
-    private val rowDp = 46f
+    private val rowDp = 52f
+    private var insetBottom = 0f
+    private fun bottomPx() = maxOf(cfg.bottomPadDp * d, insetBottom)
+
+    /** Navigation-bar height reported by the window when the keyboard overlaps it (gesture bar area). */
+    fun setInsetBottom(px: Int) { if (px.toFloat() != insetBottom) { insetBottom = px.toFloat(); requestLayout(); rebuild(); invalidate() } }
 
     fun applyConfig(c: KbConfig) {
         cfg = c
@@ -100,7 +105,7 @@ class TypingView(context: Context, private val host: TypingHost) : View(context)
 
     override fun onMeasure(wSpec: Int, hSpec: Int) {
         val rows = Layouts.letterPage(cfg).size
-        val hpx = ((rows * rowDp * cfg.heightPct / 100f + cfg.bottomPadDp + 4) * d).toInt()
+        val hpx = ((rows * rowDp * cfg.heightPct / 100f + 4) * d + bottomPx()).toInt()
         setMeasuredDimension(MeasureSpec.getSize(wSpec), hpx)
     }
 
@@ -113,7 +118,7 @@ class TypingView(context: Context, private val host: TypingHost) : View(context)
         val areaW = if (cfg.oneHanded == "off") w else w * 0.8f
         val left = when (cfg.oneHanded) { "right" -> w - areaW; else -> 0f }
         val top = 2 * d
-        val rowH = (hh - top - (cfg.bottomPadDp + 2) * d) / rows.size
+        val rowH = (hh - top - (bottomPx() + 2 * d)) / rows.size
         val gapX = cfg.keyGapDp * d; val gapY = cfg.rowGapDp * d
         val out = ArrayList<K>()
         rows.forEachIndexed { r, row ->
@@ -394,6 +399,11 @@ class TypingView(context: Context, private val host: TypingHost) : View(context)
 
     /** Called by glide decoding result path in tests / debug: letter centres of the current page. */
     fun letterCenters(): Map<Char, Pt> = centers
+
+    /** Centre of the character key whose text is [text] on the current page (used by UI tests). */
+    fun charKeyCenter(text: String): Pt? = keys.firstOrNull { it.def.kind == KeyKind.CHAR && it.def.text == text }?.let { Pt(it.rect.centerX(), it.rect.centerY()) }
+
+    fun keyWidthPx() = keyW
 
     /** Centre of the first key of [kind] on the current page (used by UI tests). */
     fun keyCenter(kind: KeyKind): Pt? = keys.firstOrNull { it.def.kind == kind }?.let { Pt(it.rect.centerX(), it.rect.centerY()) }

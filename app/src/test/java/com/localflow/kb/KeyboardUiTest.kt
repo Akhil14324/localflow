@@ -35,6 +35,9 @@ class KeyboardUiTest {
         override fun onOpenSettings() { log += "SETTINGS" }
         override fun onStatusClick() {}
         override fun onPasteClip(text: String) { log += "CLIP:$text" }
+        override fun onClearClips() { log += "CLEARCLIPS" }
+        override fun onThemeChosen(name: String) { log += "THEME:$name" }
+        override fun onCycleOneHanded() { log += "ONEHAND" }
     }
 
     private fun setup(cfg: KbConfig = KbConfig(), w: Int = 1080): Pair<KeyboardRoot, Rec> {
@@ -64,7 +67,7 @@ class KeyboardUiTest {
 
     @Test fun layoutHasSensibleSize() {
         val (root, _) = setup()
-        assertTrue("height ${root.height}px (${root.height / 3}dp)", root.height in 700..1000)
+        assertTrue("height ${root.height}px (${root.height / 3}dp)", root.height in 700..1100)
         assertEquals(1080, root.width)
     }
 
@@ -73,11 +76,11 @@ class KeyboardUiTest {
         val ctx = ApplicationProvider.getApplicationContext<Application>()
         val root = KeyboardRoot(ctx, Rec()); root.applyConfig(KbConfig())
         root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST))
-        assertTrue("keyboard measured ${root.measuredHeight}px of a 2400px screen", root.measuredHeight in 700..1000)
+        assertTrue("keyboard measured ${root.measuredHeight}px of a 2400px screen", root.measuredHeight in 700..1100)
         for (m in KeyboardRoot.Mode.values()) {
             root.setMode(m)
             root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST))
-            assertTrue("$m measured ${root.measuredHeight}px", root.measuredHeight in 700..1000)
+            assertTrue("$m measured ${root.measuredHeight}px", root.measuredHeight in 700..1100)
         }
     }
 
@@ -204,6 +207,47 @@ class KeyboardUiTest {
         assertEquals(KeyboardRoot.Mode.TYPE, root.mode)
         root.setMode(KeyboardRoot.Mode.EDIT); assertEquals(KeyboardRoot.Mode.EDIT, root.mode)
         root.setMode(KeyboardRoot.Mode.VOICE); assertEquals(KeyboardRoot.Mode.VOICE, root.mode)
+    }
+
+    private fun longPress(tv: TypingView, p: Pt, moveDx: Float = 0f) {
+        touch(tv, MotionEvent.ACTION_DOWN, p.x, p.y)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700))
+        if (moveDx != 0f) touch(tv, MotionEvent.ACTION_MOVE, p.x + moveDx, p.y)
+        touch(tv, MotionEvent.ACTION_UP, p.x + moveDx, p.y)
+    }
+
+    @Test fun longPressDotReleasedInPlaceTypesDot() {
+        val (root, rec) = setup(); val tv = root.typing; val p = tv.charKeyCenter(".")!!
+        longPress(tv, p); assertEquals(listOf("T:."), rec.log)
+    }
+    @Test fun longPressDotSlideLeftTypesExclamation() {
+        val (root, rec) = setup(); val tv = root.typing; val p = tv.charKeyCenter(".")!!
+        longPress(tv, p, -tv.keyWidthPx() * 1.1f); assertEquals(listOf("T:!"), rec.log)
+    }
+    @Test fun longPressDotSlideRightTypesQuestionMark() {
+        val (root, rec) = setup(); val tv = root.typing; val p = tv.charKeyCenter(".")!!
+        longPress(tv, p, tv.keyWidthPx() * 1.1f); assertEquals(listOf("T:?"), rec.log)
+    }
+    @Test fun longPressDotOffersNothingElse() {
+        val (root, rec) = setup(); val tv = root.typing; val p = tv.charKeyCenter(".")!!
+        for (dx in listOf(-3f, -2f, 2f, 3f)) { rec.log.clear(); longPress(tv, p, tv.keyWidthPx() * dx); assertTrue("dx=$dx -> ${rec.log}", rec.log == listOf("T:!") || rec.log == listOf("T:?")) }
+    }
+    @Test fun commaLongPressIsUnchanged() {
+        val (root, rec) = setup(); val tv = root.typing; val p = tv.charKeyCenter(",")!!
+        longPress(tv, p, tv.keyWidthPx() * 1.1f); assertEquals(listOf("T:;"), rec.log)     // comma popup keeps its original , and ; choices
+    }
+
+    @Test fun renderStatesForReview() {
+        val sugg = Strip(listOf(Sug("\u201Csignifcant\u201D", Sug.Kind.LITERAL, "signifcant"), Sug("significant", Sug.Kind.CORRECTION), Sug("significantly", Sug.Kind.COMPLETION)), 1)
+        fun fresh(): KeyboardRoot { val (r, _) = setup(); return r }
+        fun remeasure(r: KeyboardRoot) { r.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); r.layout(0, 0, r.measuredWidth, r.measuredHeight) }
+        fresh().also { it.setSuggestions(sugg); remeasure(it); screenshot(it, "v2_typing_suggestions") }
+        fresh().also { it.showTools(true); remeasure(it); screenshot(it, "v2_pills") }
+        fresh().also { it.setMode(KeyboardRoot.Mode.EDIT); remeasure(it); screenshot(it, "v2_text_editing") }
+        fresh().also { it.setClips(listOf("Meeting at 5pm in room 204", "https://example.com/a/long/link/that/keeps/going", "+91 98765 43210", "Thanks!")); it.setMode(KeyboardRoot.Mode.CLIPBOARD); remeasure(it); screenshot(it, "v2_clipboard") }
+        fresh().also { it.setMode(KeyboardRoot.Mode.THEMES); remeasure(it); screenshot(it, "v2_themes") }
+        fresh().also { it.setMode(KeyboardRoot.Mode.VOICE); remeasure(it); screenshot(it, "v2_voice") }
+        val (r, _) = setup(KbConfig(themeName = "light")); r.setSuggestions(sugg); remeasure(r); screenshot(r, "v2_light")
     }
 
     @Test fun rendersAllThemesAndPanels() {

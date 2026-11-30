@@ -38,7 +38,7 @@ object Layouts {
         if (cfg.bottomMic) keys += KeyDef("mic", KeyKind.MIC, 1f)
         val used = keys.sumOf { it.weight.toDouble() } + 1.0 + 1.5
         keys += KeyDef(cfg.spaceLabel, KeyKind.SPACE, (10.0 - used).toFloat())
-        keys += KeyDef(".", KeyKind.CHAR, 1f, null, ".,?!;:'\"-…")
+        keys += KeyDef(".", KeyKind.CHAR, 1f, null, "!.?")   // long-press: ! on the left, . in the middle, ? on the right
         keys += KeyDef("enter", KeyKind.ENTER, 1.5f)
         return keys
     }

@@ -35,7 +35,7 @@ class TextEditor(
         if (!learningAllowed()) return false
         val before = c.getTextBeforeCursor(80, 0) ?: return false
         val typed = Predictor.trailingWord(before)
-        if (typed.length < 2) return false
+        if (typed.isEmpty()) return false
         p.blockOffensive = cfg().blockOffensive
         val f = if (cfg().autocorrect) p.autocorrect(before) else null
         if (f != null) {
@@ -43,6 +43,7 @@ class TextEditor(
             fix = AppliedFix(f.typed, f.replacement, terminator)
             return true
         }
+        if (typed.length < 2) return false
         val low = typed.lowercase()
         if (!p.lm.contains(low) && typed.all { it.isLetter() || it == '\'' }) user()?.seen(low)
         return false

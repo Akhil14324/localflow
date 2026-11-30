@@ -37,7 +37,7 @@ data class KbConfig(
     val themeName: String = "midnight",
     val customColors: List<Int> = Themes.all[0].toList(),
     // size & shape
-    val heightPct: Int = 100, val bottomPadDp: Int = 4, val oneHanded: String = "off",
+    val heightPct: Int = 100, val bottomPadDp: Int = 10, val oneHanded: String = "off",
     val keyGapDp: Int = 4, val rowGapDp: Int = 6, val cornerDp: Int = 10, val borderDp: Int = 0,
     val fontPct: Int = 100, val font: String = "sans",
     // content
@@ -54,6 +54,7 @@ data class KbConfig(
     val glide: Boolean = true, val trail: Boolean = true, val trailDp: Int = 6, val glideSpace: Boolean = true,
     // space bar
     val spaceCursor: Boolean = true, val cursorDp: Int = 16,
+    val ver: Int = 2,
 ) {
     val theme: KbTheme
         get() = if (themeName == "custom") KbTheme.fromList("custom", "Custom", customColors.padTo12()) else Themes.byName(themeName)
@@ -79,7 +80,7 @@ data class KbConfig(
         p("autoCap", autoCap); p("doubleSpacePeriod", doubleSpacePeriod); p("suggestions", suggestions)
         p("autocorrect", autocorrect); p("nextWord", nextWord); p("blockOffensive", blockOffensive)
         p("glide", glide); p("trail", trail); p("trailDp", trailDp); p("glideSpace", glideSpace)
-        p("spaceCursor", spaceCursor); p("cursorDp", cursorDp)
+        p("spaceCursor", spaceCursor); p("cursorDp", cursorDp); p("ver", ver)
     }
 
     companion object {
@@ -92,9 +93,10 @@ data class KbConfig(
             fun s(k: String, def: String) = m[k] ?: def
             val custom = m["custom"]?.split(",")?.mapNotNull { it.trim().toLongOrNull(16)?.toInt() }?.takeIf { it.size == 12 } ?: d.customColors
             val theme = s("theme", d.themeName).let { n -> if (n == "custom" || Themes.all.any { it.name == n }) n else d.themeName }
+            val old = (m["ver"]?.toIntOrNull() ?: 1) < 2          // v1 configs: take the new, roomier default for the bottom gap
             return KbConfig(
                 themeName = theme, customColors = custom,
-                heightPct = i("heightPct", d.heightPct, 60, 150), bottomPadDp = i("bottomPadDp", d.bottomPadDp, 0, 48),
+                heightPct = i("heightPct", d.heightPct, 60, 150), bottomPadDp = if (old) d.bottomPadDp else i("bottomPadDp", d.bottomPadDp, 0, 48),
                 oneHanded = s("oneHanded", d.oneHanded).takeIf { it in setOf("off", "left", "right") } ?: "off",
                 keyGapDp = i("keyGapDp", d.keyGapDp, 0, 12), rowGapDp = i("rowGapDp", d.rowGapDp, 0, 16),
                 cornerDp = i("cornerDp", d.cornerDp, 0, 28), borderDp = i("borderDp", d.borderDp, 0, 4),
@@ -111,7 +113,7 @@ data class KbConfig(
                 suggestions = b("suggestions", d.suggestions), autocorrect = b("autocorrect", d.autocorrect),
                 nextWord = b("nextWord", d.nextWord), blockOffensive = b("blockOffensive", d.blockOffensive),
                 glide = b("glide", d.glide), trail = b("trail", d.trail), trailDp = i("trailDp", d.trailDp, 2, 14), glideSpace = b("glideSpace", d.glideSpace),
-                spaceCursor = b("spaceCursor", d.spaceCursor), cursorDp = i("cursorDp", d.cursorDp, 6, 40),
+                spaceCursor = b("spaceCursor", d.spaceCursor), cursorDp = i("cursorDp", d.cursorDp, 6, 40), ver = 2,
             )
         }
     }

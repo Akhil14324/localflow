@@ -90,25 +90,29 @@ class LanguageModel private constructor(
 
     private fun buildSymIndex(): LongArray {
         var n = 0
-        for (i in 1..vocabSize) { val l = words[i].length; if (l in 2..16) n += 1 + (if (l >= 3) l else 0) }
+        for (i in 1..vocabSize) { val l = words[i].length; if (l in 2..16) n += 1 + (if (l >= 3) l else 0) + (if (l >= 6) l * (l - 1) / 2 else 0) }
         val out = LongArray(n); var p = 0
         val sb = StringBuilder()
         for (i in 1..vocabSize) {
-            val w = words[i]; if (w.length !in 2..16) continue
+            val w = words[i]; val l = w.length; if (l !in 2..16) continue
             out[p++] = (h(w) shl 32) or i.toLong()
-            if (w.length >= 3) for (d in w.indices) { sb.setLength(0); sb.append(w, 0, d).append(w, d + 1, w.length); out[p++] = (h(sb) shl 32) or i.toLong() }
+            if (l >= 3) for (d in 0 until l) { sb.setLength(0); sb.append(w, 0, d).append(w, d + 1, l); out[p++] = (h(sb) shl 32) or i.toLong() }
+            if (l >= 6) for (d in 0 until l) for (e in d + 1 until l) { sb.setLength(0); sb.append(w, 0, d).append(w, d + 1, e).append(w, e + 1, l); out[p++] = (h(sb) shl 32) or i.toLong() }
         }
         out.sort()
         return out
     }
 
-    /** Vocabulary words whose deletion-neighbourhood overlaps that of [typed] (superset of edit distance <= 2). */
+    /** Vocabulary words whose deletion-neighbourhood overlaps that of [typed]: every word within two edits (long words) or one edit (short words). */
     fun typoCandidates(typed: String): IntArray {
-        if (typed.length < 2 || typed.length > 16) return IntArray(0)
+        val l = typed.length
+        if (l < 2 || l > 16) return IntArray(0)
         val seen = HashSet<Int>()
-        val variants = ArrayList<Long>(typed.length + 1)
+        val variants = ArrayList<Long>(l * 8)
         variants += h(typed)
-        if (typed.length >= 3) { val sb = StringBuilder(); for (d in typed.indices) { sb.setLength(0); sb.append(typed, 0, d).append(typed, d + 1, typed.length); variants += h(sb) } }
+        val sb = StringBuilder()
+        if (l >= 3) for (d in 0 until l) { sb.setLength(0); sb.append(typed, 0, d).append(typed, d + 1, l); variants += h(sb) }
+        if (l >= 6) for (d in 0 until l) for (e in d + 1 until l) { sb.setLength(0); sb.append(typed, 0, d).append(typed, d + 1, e).append(typed, e + 1, l); variants += h(sb) }
         for (hv in variants) {
             var lo = 0; var hi = sym.size
             val key = hv shl 32
@@ -143,7 +147,7 @@ class LanguageModel private constructor(
     }
 }
 
-/** Keyboard-aware typo model: how likely is it that [typed] was meant to be [cand]? Costs are in bits (higher = less likely). */
+/** Typo model: how likely is it that [typed] was meant to be [cand]? Costs are in bits (higher = less likely). Knows about neighbouring keys and common human spelling slips. */
 object ErrorModel {
     private val centers = Layouts.normalizedLetterCenters()
     private fun adjacent(a: Char, b: Char): Boolean {
@@ -151,23 +155,38 @@ object ErrorModel {
         val dx = p.x - q.x; val dy = p.y - q.y
         return dx * dx + dy * dy <= 1.35f * 1.35f
     }
+    private fun vowel(c: Char) = c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u'
+    private val SOUNDALIKE = setOf("ck", "cs", "sz", "gj", "fv", "kq", "xs", "yi", "uw")
 
-    const val SUB_ADJ = 4.0f; const val SUB_FAR = 8.0f; const val TRANSPOSE = 4.5f
-    const val EXTRA_LETTER = 5.5f; const val EXTRA_DOUBLE = 3.0f; const val MISSING_LETTER = 6.5f; const val FIRST_LETTER = 2.0f
+    const val SUB_ADJ = 4.0f; const val SUB_FAR = 8.0f; const val SUB_VOWEL = 3.0f; const val SUB_SOUND = 3.5f
+    @JvmField var TRANSPOSE = 3.5f; const val TRANSPOSE_IE = 2.0f
+    const val EXTRA_LETTER = 5.5f; const val EXTRA_DOUBLE = 2.5f
+    const val MISSING_LETTER = 6.5f; const val MISSING_DOUBLE = 2.5f; const val MISSING_VOWEL = 5.0f
+    const val FIRST_LETTER = 2.0f
+
+    private fun sub(a: Char, b: Char): Float {
+        if (a == b) return 0f
+        if (vowel(a) && vowel(b)) return SUB_VOWEL
+        if (("" + a + b) in SOUNDALIKE || ("" + b + a) in SOUNDALIKE) return SUB_SOUND
+        return if (adjacent(a, b)) SUB_ADJ else SUB_FAR
+    }
 
     /** Optimal-string-alignment cost; returns >= [limit] when the words are too different. */
-    fun cost(typed: String, cand: String, limit: Float = 14f): Float {
+    fun cost(typed: String, cand: String, limit: Float = 18f): Float {
         val n = typed.length; val m = cand.length
-        if (abs(n - m) > 2) return limit
+        if (kotlin.math.abs(n - m) > 3) return limit
         val d = Array(n + 1) { FloatArray(m + 1) }
         for (i in 1..n) d[i][0] = d[i - 1][0] + extra(typed, i - 1)
-        for (j in 1..m) d[0][j] = d[0][j - 1] + MISSING_LETTER
+        for (j in 1..m) d[0][j] = d[0][j - 1] + missing(cand, j - 1)
         for (i in 1..n) for (j in 1..m) {
             val a = typed[i - 1]; val b = cand[j - 1]
-            var best = d[i - 1][j - 1] + (if (a == b) 0f else if (adjacent(a, b)) SUB_ADJ else SUB_FAR)
+            var best = d[i - 1][j - 1] + sub(a, b)
             best = min(best, d[i - 1][j] + extra(typed, i - 1))
-            best = min(best, d[i][j - 1] + MISSING_LETTER)
-            if (i > 1 && j > 1 && a == cand[j - 2] && typed[i - 2] == b) best = min(best, d[i - 2][j - 2] + TRANSPOSE)
+            best = min(best, d[i][j - 1] + missing(cand, j - 1))
+            if (i > 1 && j > 1 && a == cand[j - 2] && typed[i - 2] == b) {
+                val ie = (a == 'i' && b == 'e') || (a == 'e' && b == 'i')
+                best = min(best, d[i - 2][j - 2] + (if (ie) TRANSPOSE_IE else TRANSPOSE))
+            }
             d[i][j] = best
         }
         var c = d[n][m]
@@ -175,8 +194,16 @@ object ErrorModel {
         return c
     }
 
+    /** The typed word has an extra letter at [i]. */
     private fun extra(t: String, i: Int): Float {
         val c = t[i]
         return if ((i > 0 && t[i - 1] == c) || (i + 1 < t.length && t[i + 1] == c)) EXTRA_DOUBLE else EXTRA_LETTER
+    }
+
+    /** The typed word is missing candidate letter [j]. */
+    private fun missing(cand: String, j: Int): Float {
+        val c = cand[j]
+        if ((j > 0 && cand[j - 1] == c) || (j + 1 < cand.length && cand[j + 1] == c)) return MISSING_DOUBLE   // forgot to double a letter
+        return if (vowel(c)) MISSING_VOWEL else MISSING_LETTER
     }
 }

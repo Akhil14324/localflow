@@ -24,6 +24,22 @@ class Predictor(
     private fun blocked(id: Int) = blockOffensive && lm.word(id) in OFFENSIVE
     fun isBlocked(word: String) = blockOffensive && word.lowercase() in OFFENSIVE
 
+    /** A word the model has or one the user taught us. */
+    fun isKnownWord(low: String): Boolean = lm.contains(low) || isKnownUserWord(low)
+
+    /** True for words that look like a regular inflection of a known word (plural, -ed, -ing, -ly ...): these are more likely real words than random typos. */
+    private fun looksLikeInflection(low: String): Boolean {
+        val n = low.length; if (n < 5) return false
+        // stem must be a real word; plurals may use short stems, other endings need 4+ letters; a dropped "e" is only restored for -ed/-ing/-er/-est
+        fun stem(cut: Int, restoreE: Boolean, minStem: Int): Boolean {
+            val b = low.substring(0, n - cut); if (b.length < minStem) return false
+            return lm.contains(b) || (restoreE && lm.contains(b + "e")) || (b.length > 3 && b.last() == b[b.length - 2] && lm.contains(b.dropLast(1))) || (b.last() == 'i' && lm.contains(b.dropLast(1) + "y"))
+        }
+        return (low.endsWith("s") && !low.endsWith("ss") && stem(1, false, 3)) || (low.endsWith("es") && stem(2, false, 3)) || (low.endsWith("ed") && stem(2, true, 4)) ||
+            (low.endsWith("ing") && stem(3, true, 4)) || (low.endsWith("ly") && stem(2, false, 4)) || (low.endsWith("er") && stem(2, true, 4)) || (low.endsWith("ers") && stem(3, true, 4)) ||
+            (low.endsWith("est") && stem(3, true, 4)) || (low.endsWith("ness") && stem(4, false, 4)) || (low.endsWith("ment") && stem(4, false, 4)) || (low.endsWith("able") && stem(4, true, 4))
+    }
+
     /** Probability helper for the glide decoder: log2 P(word | the words before the cursor). */
     fun contextScorer(before: CharSequence): (String) -> Float { val (u, v) = context(before); return { w -> lm.id(w).let { id -> if (id == 0) -25f else lm.logP(u, v, id) } } }
 
@@ -70,6 +86,64 @@ class Predictor(
         else -> listOf(ranked[1], ranked[0], ranked[2]) to 1
     }
 
+    /** Score of "the user really meant this unknown string": longer unknown strings are less likely to be genuine words. */
+    private fun unknownScore(typed: String, sentenceStart: Boolean): Float {
+        var s = -(UNKNOWN_BASE + UNKNOWN_PER_LETTER * typed.length)
+        if (typed[0].isUpperCase()) s += CAPITALISED_BONUS
+        if (looksLikeInflection(typed.lowercase())) s += INFLECTION_BONUS      // regular-looking forms (whackos, affordably) are probably real words
+        return s
+    }
+
+    private class Ranked(val id: Int, val score: Float)
+
+    /** Dictionary words the user may have meant by [low], best first (score = log2 P(word|context) - typing-error cost). */
+    private fun rankCorrections(low: String, u: Int, v: Int, max: Int): List<Ranked> {
+        val out = ArrayList<Ranked>()
+        for (id in lm.typoCandidates(low)) {
+            val w = lm.word(id)
+            if (w.length < 2 || w == low || blocked(id)) continue
+            val c = ErrorModel.cost(low, w); if (c >= 18f) continue
+            out += Ranked(id, LM_WEIGHT * lm.logP(u, v, id) - c)
+        }
+        out.sortByDescending { it.score }
+        return out.take(max)
+    }
+
+    /** Words that start like the typed text once one slip is fixed ("signifcan" -> "significant"). Used while the word is still being typed. */
+    private fun prefixFixes(low: String, u: Int, v: Int): List<Ranked> {
+        if (low.length < 4) return emptyList()
+        val seen = HashSet<Int>(); val out = ArrayList<Ranked>()
+        fun tryVariant(variant: String, cost: Float) {
+            for (c in lm.complete(variant, u, v, 2)) if (!blocked(c.id) && seen.add(c.id)) out += Ranked(c.id, c.score - cost - 1f)
+        }
+        for (i in low.indices) {
+            tryVariant(low.removeRange(i, i + 1), ErrorModel.EXTRA_LETTER)
+            if (i + 1 < low.length) tryVariant(low.substring(0, i) + low[i + 1] + low[i] + low.substring(i + 2), ErrorModel.TRANSPOSE)
+            for (c in 'a'..'z') {
+                if (c != low[i]) tryVariant(low.substring(0, i) + c + low.substring(i + 1), ErrorModel.cost(low, low.substring(0, i) + c + low.substring(i + 1)))
+                tryVariant(low.substring(0, i) + c + low.substring(i), ErrorModel.MISSING_LETTER)
+            }
+        }
+        out.sortByDescending { it.score }
+        return out.take(3)
+    }
+
+    /** The correction to apply when the user finishes the word, or null. */
+    private fun decide(typed: String, ranked: List<Ranked>, sentStart: Boolean): Ranked? {
+        if (ranked.isEmpty()) return null
+        val best = ranked[0]
+        if (best.score < unknownScore(typed, sentStart) + MARGIN) return null
+        if (ranked.size > 1 && best.score - ranked[1].score < AMBIGUITY) return null
+        return best
+    }
+
+    private fun eligibleForCorrection(typed: String, sentStart: Boolean): Boolean {
+        if (typed.length < 3 || typed.any { it.isDigit() } || typed.contains('\'')) return false
+        if (typed.length > 1 && typed.all { it.isUpperCase() }) return false                   // acronyms
+        if (typed[0].isUpperCase() && !sentStart) return false                                  // mid-sentence capital = probably a name
+        return true
+    }
+
     /** Strip contents for the text before the cursor. */
     fun strip(before: CharSequence): Strip {
         val partial = trailingWord(before)
@@ -82,73 +156,70 @@ class Predictor(
             return Strip(items, p)
         }
         val low = partial.lowercase()
-        val known = lm.contains(low) || isKnownUserWord(low)
-        val fix = if (!known) correction(partial, before, u, v, sentStart) else null
+        val known = isKnownWord(low)
         val literal = Sug("\u201C$partial\u201D", Sug.Kind.LITERAL, partial)
-        val ranked = ArrayList<Sug>(3)
         val skip = HashSet<String>().also { it += low }
-        if (fix != null) { ranked += Sug(fix.replacement, Sug.Kind.CORRECTION); skip += fix.replacement.lowercase() }
-        for (w in userCompletions(low)) if (skip.add(w) && ranked.size < 2) ranked += Sug(w, Sug.Kind.COMPLETION)
-        for (c in lm.complete(low, u, v, 8)) {
-            if (blocked(c.id)) continue
-            val s = shown(c.id, partial, sentStart)
-            if (skip.add(s.lowercase()) && ranked.size < 3) ranked += Sug(s, Sug.Kind.COMPLETION)
+
+        val comps = ArrayList<Sug>()
+        for (w in userCompletions(low)) if (skip.add(w)) comps += Sug(w, Sug.Kind.COMPLETION)
+        for (c in lm.complete(low, u, v, 8)) { if (blocked(c.id)) continue; val t = shown(c.id, partial, sentStart); if (skip.add(t.lowercase())) comps += Sug(t, Sug.Kind.COMPLETION) }
+
+        if (known) {
+            val items = ArrayList<Sug>(3)
+            items += Sug(partial, Sug.Kind.LITERAL, partial)
+            items += comps.take(2)
+            val (arranged, p) = arrange(items)
+            return Strip(arranged, p)
         }
-        if (fix != null) {
-            // [typed word in quotes] [correction] [next best]
-            val items = listOf(literal, ranked[0]) + ranked.drop(1).take(1)
-            return Strip(items, 1)
+
+        // unknown word: look for what the user probably meant
+        val eligible = eligibleForCorrection(partial, sentStart)
+        val ranked = if (eligible) rankCorrections(low, u, v, 4) else emptyList()
+        val s0 = unknownScore(partial, sentStart)
+        val applied = if (eligible) decide(partial, ranked, sentStart) else null
+        val fixes = ArrayList<Sug>()
+        for (r in ranked) if (r.score >= s0 - DISPLAY_SLACK) { val t = shown(r.id, partial, sentStart); if (skip.add(t.lowercase())) fixes += Sug(t, Sug.Kind.CORRECTION) }
+        if (eligible && fixes.size + comps.size < 2) for (r in prefixFixes(low, u, v)) {
+            val t = shown(r.id, partial, sentStart); if (skip.add(t.lowercase())) comps += Sug(t, Sug.Kind.COMPLETION)
         }
-        if (!known) {
-            // unknown word: show it literally in the centre so it is clear what a space will keep
-            val others = ranked.take(2)
-            val items = if (others.isEmpty()) listOf(literal) else listOf(others[0], literal) + others.drop(1)
-            return Strip(items, items.indexOf(literal))
+        val extra = (fixes.drop(1) + comps)
+        if (applied != null) {
+            val best = fixes.first { it.insert.equals(shown(applied.id, partial, sentStart), true) }
+            val rest = (fixes.filter { it !== best } + comps).take(1)
+            return Strip(listOf(literal, best) + rest, 1)
         }
-        val items = ArrayList<Sug>(3)
-        items += Sug(partial, Sug.Kind.LITERAL, partial)       // the (known) word as typed, so the user can keep it
-        items += ranked.take(2)
-        val (arranged, p) = arrange(items)
-        return Strip(arranged, p)
+        // nothing to auto-apply: typed word stays in the centre, the best guesses flank it
+        val left: Sug?; val right: Sug?
+        if (comps.isNotEmpty()) { left = comps[0]; right = fixes.firstOrNull() ?: comps.getOrNull(1) }      // typed text is the start of real words: completions lead
+        else { left = fixes.firstOrNull(); right = fixes.getOrNull(1) }
+        val items = ArrayList<Sug>(3); left?.let { items += it }; items += literal; right?.let { items += it }
+        return Strip(items, items.indexOf(literal))
     }
 
-    /** The correction to apply when the user finishes the word [typed] (space or punctuation), or null to leave it alone. */
+    /** The correction to apply when the user finishes the word [before] ends with (space or punctuation), or null to leave it alone. */
     fun autocorrect(before: CharSequence): Fix? {
         val typed = trailingWord(before)
+        if (typed == "i" || typed in setOf("i'm", "i'll", "i've", "i'd")) return Fix(typed, typed.replaceFirstChar { it.uppercaseChar() })   // always capital I
         if (typed.length < 2) return null
         val low = typed.lowercase()
-        if (lm.contains(low) || isKnownUserWord(low)) return null
+        if (isKnownWord(low)) return null
         val (u, v) = context(before)
-        return correction(typed, before, u, v, atSentenceStart(before, typed.length))
-    }
-
-    private fun correction(typed: String, before: CharSequence, u: Int, v: Int, sentStart: Boolean): Fix? {
-        if (typed.length < 3 || typed.any { it.isDigit() }) return null
-        if (typed.length > 1 && typed.all { it.isUpperCase() }) return null                 // acronyms
-        val low = typed.lowercase()
-        COMMON_CONTRACTIONS[low]?.let { return Fix(typed, shown(lm.id(it), typed, sentStart).let { s -> if (it == "i'm" || it.startsWith("i'")) s else s }) }
-        val capitalised = typed[0].isUpperCase() && !sentStart                                  // mid-sentence capital = probably a name
-        if (capitalised) return null
-        val typedScore = if (typed[0].isUpperCase()) UNKNOWN_CAPITALISED else UNKNOWN_WORD
-        var best = -1; var bestS = -1e9f; var second = -1e9f
-        for (id in lm.typoCandidates(low)) {
-            val w = lm.word(id)
-            if (w.length < 3) continue
-            val c = ErrorModel.cost(low, w); if (c >= 14f) continue
-            val s = lm.logP(u, v, id) - c
-            if (s > bestS) { second = bestS; bestS = s; best = id } else if (s > second) second = s
-        }
-        if (best <= 0) return null
-        if (bestS < typedScore + MARGIN) return null
-        if (bestS - second < AMBIGUITY) return null
-        return Fix(typed, shown(best, typed, sentStart))
+        val sentStart = atSentenceStart(before, typed.length)
+        COMMON_CONTRACTIONS[low]?.let { return Fix(typed, shown(lm.id(it), typed, sentStart)) }
+        if (!eligibleForCorrection(typed, sentStart)) return null
+        val best = decide(typed, rankCorrections(low, u, v, 3), sentStart) ?: return null
+        return Fix(typed, shown(best.id, typed, sentStart))
     }
 
     companion object {
-        const val UNKNOWN_WORD = -22f
-        const val UNKNOWN_CAPITALISED = -13f
-        @JvmField var MARGIN = 1.0f          // how much better than "leave as typed" a fix must score
-        @JvmField var AMBIGUITY = 1.5f       // how much better than the runner-up
+        @JvmField var LM_WEIGHT = 0.65f          // how much the word's likelihood in context counts versus the typing-error cost
+        @JvmField var UNKNOWN_BASE = 8f             // bits: an unknown word is rare ...
+        @JvmField var UNKNOWN_PER_LETTER = 2.4f     // ... and each of its letters makes a genuine unknown word less likely
+        const val CAPITALISED_BONUS = 4f        // a capital at the start of a sentence is a weak hint of a name
+        const val INFLECTION_BONUS = 8f
+        const val DISPLAY_SLACK = 6f            // show suggestions that are almost good enough to apply automatically
+        @JvmField var MARGIN = 1.5f          // how much better than "leave as typed" a fix must score
+        @JvmField var AMBIGUITY = 1.0f       // how much better than the runner-up
         private val OFFENSIVE = setOf("fuck", "fucked", "fucking", "fucker", "fuckers", "fucks", "shit", "shitty", "shits", "bitch", "bitches", "bastard", "asshole", "assholes",
             "dick", "dicks", "cock", "cocks", "pussy", "cunt", "whore", "slut", "sluts", "nigger", "nigga", "niggas", "faggot", "fag", "retard", "retarded", "bullshit", "motherfucker", "porn", "dildo")
         private val COMMON_CONTRACTIONS = mapOf(

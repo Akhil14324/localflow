@@ -43,6 +43,9 @@ private class PreviewHost(private val text: MutableState<String>, private val sh
     override fun onOpenSettings() {}
     override fun onStatusClick() {}
     override fun onPasteClip(text: String) { this.text.value += text }
+    override fun onClearClips() {}
+    override fun onThemeChosen(name: String) {}
+    override fun onCycleOneHanded() {}
 }
 
 @Composable
@@ -103,7 +106,7 @@ fun KeyboardSettings(cfg: KbConfig, onChange: (KbConfig) -> Unit) {
 
         Section("Size & shape") {
             SliderRow("Keyboard height", cfg.heightPct, 60..150, "%") { update(cfg.copy(heightPct = it)) }
-            SliderRow("Bottom padding (gesture bar)", cfg.bottomPadDp, 0..48, " dp") { update(cfg.copy(bottomPadDp = it)) }
+            SliderRow("Gap at the bottom (above the gesture bar)", cfg.bottomPadDp, 0..48, " dp") { update(cfg.copy(bottomPadDp = it)) }
             SliderRow("Gap between keys (sideways)", cfg.keyGapDp, 0..12, " dp") { update(cfg.copy(keyGapDp = it)) }
             SliderRow("Gap between rows", cfg.rowGapDp, 0..16, " dp") { update(cfg.copy(rowGapDp = it)) }
             SliderRow("Key corner radius", cfg.cornerDp, 0..28, " dp") { update(cfg.copy(cornerDp = it)) }
@@ -155,13 +158,13 @@ fun KeyboardSettings(cfg: KbConfig, onChange: (KbConfig) -> Unit) {
         Section("Space bar cursor") {
             SwitchRow("Slide on the space bar to move the cursor", null, cfg.spaceCursor) { update(cfg.copy(spaceCursor = it)) }
             if (cfg.spaceCursor) SliderRow("Distance per cursor step (smaller = faster)", cfg.cursorDp, 6..40, " dp") { update(cfg.copy(cursorDp = it)) }
-            Text("Tip: in the edit panel (pencil icon) turn on Select to select text while you slide.", style = MaterialTheme.typography.bodySmall)
+            Text("Tip: open the Text editing pill and turn on Select to select text while you slide.", style = MaterialTheme.typography.bodySmall)
         }
 
-        Section("Toolbar buttons") {
-            SwitchRow("Edit panel (copy / paste / cursor keys)", null, cfg.toolbarEdit) { update(cfg.copy(toolbarEdit = it)) }
-            SwitchRow("Voice panel", null, cfg.toolbarVoice) { update(cfg.copy(toolbarVoice = it)) }
-            SwitchRow("Settings shortcut", null, cfg.toolbarSettings) { update(cfg.copy(toolbarSettings = it)) }
+        Section("Toolbar pills") {
+            SwitchRow("Text editing pill", "Arrow pad, select, copy, cut, paste, undo", cfg.toolbarEdit) { update(cfg.copy(toolbarEdit = it)) }
+            SwitchRow("Voice pill and mic button in the bar", null, cfg.toolbarVoice) { update(cfg.copy(toolbarVoice = it)) }
+            SwitchRow("Settings pill", null, cfg.toolbarSettings) { update(cfg.copy(toolbarSettings = it)) }
         }
 
         OutlinedButton(onClick = { update(KbConfig()) }, Modifier.fillMaxWidth()) { Text("Reset keyboard to defaults") }

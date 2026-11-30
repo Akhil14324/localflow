@@ -72,13 +72,26 @@ class TextEditorTest {
     // ---- autocorrect ---------------------------------------------------------------------------------------
     @Test fun autocorrectsTypoOnSpace() { type("teh "); assertEquals("the ", text) }
     @Test fun autocorrectsTypoOnPunctuation() { type("teh."); assertEquals("the.", text) }
-    @Test fun autocorrectsContraction() { type("i dont know "); assertEquals("i don't know ", text) }
+    @Test fun autocorrectsContraction() { type("i dont know "); assertEquals("I don't know ", text) }
     @Test fun autocorrectKeepsKnownWords() { type("hello world "); assertEquals("hello world ", text) }
     @Test fun autocorrectLeavesNamesAlone() { type("hi Akhil "); assertEquals("hi Akhil ", text) }
     @Test fun autocorrectLeavesAcronymsAlone() { type("send the PDFX "); assertEquals("send the PDFX ", text) }
     @Test fun autocorrectDisabled() { cfg = cfg.copy(autocorrect = false); type("teh "); assertEquals("teh ", text) }
     @Test fun autocorrectOffInPasswordLikeFields() { learning = false; type("teh "); assertEquals("teh ", text) }
     @Test fun autocorrectKeepsSentenceCapital() { type("Teh "); assertEquals("The ", text) }
+    @Test fun fixesSignificantInAllCommonMisspellings() {
+        for (w in listOf("signifcant", "significent", "signficant", "significant")) { field.setText(""); ed.reset(); type("$w "); assertEquals("significant ", text) }
+    }
+    @Test fun fixesCommonHumanMisspellingsInASentence() {
+        for ((wrong, right) in listOf("freind" to "friend", "recieve" to "receive", "definately" to "definitely", "tommorow" to "tomorrow", "occured" to "occurred", "seperate" to "separate", "wierd" to "weird")) {
+            field.setText(""); ed.reset(); type("this is $wrong "); assertEquals("this is $right ", text)
+        }
+    }
+    @Test fun barShowsTheCorrectionWhileTyping() {
+        type("signifcant"); val s = ed.suggestions(); assertEquals("significant", s.items[s.primary].insert); assertTrue(s.items.any { it.kind == Sug.Kind.LITERAL })
+    }
+    @Test fun lonelyIBecomesCapital() { type("so i think "); assertEquals("so I think ", text) }
+    @Test fun iApostropheBecomesCapital() { type("i'm here "); assertEquals("I'm here ", text) }
     @Test fun backspaceUndoesAutocorrect() {
         type("teh "); assertEquals("the ", text)
         assertTrue(ed.backspace()); assertEquals("teh", text)
@@ -95,7 +108,7 @@ class TextEditorTest {
     @Test fun nextWordAfterThank() { type("thank "); assertTrue(ed.suggestions().items.map { it.display }.toString(), ed.suggestions().items.any { it.display == "you" }) }
     @Test fun completionsForPartialWord() { type("beaut"); assertTrue(ed.suggestions().items.any { it.display.startsWith("beaut") && it.display.length > 5 }) }
     @Test fun pickingCompletionReplacesPrefix() {
-        type("hel"); val s = ed.suggestions().items.first { it.kind == Sug.Kind.COMPLETION }; ed.pickSuggestion(s); assertEquals("${s.insert} ", text)
+        type("hel"); val s = ed.suggestions().items.first { it.kind != Sug.Kind.LITERAL }; ed.pickSuggestion(s); assertEquals("${s.insert} ", text)
     }
     @Test fun pickingCorrectionReplacesTypo() {
         type("teh"); val s = ed.suggestions().items.first { it.kind == Sug.Kind.CORRECTION }; assertEquals("the", s.insert); ed.pickSuggestion(s); assertEquals("the ", text)

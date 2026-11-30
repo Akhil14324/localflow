@@ -53,3 +53,17 @@ NOT verified (needs a real device - see checklist in the hand-off message):
     On real out-of-vocabulary tokens (names, slang, rare words, real typos) about 6% are changed (most are genuine typos such as "becasue", some are slang such as "homie"). Typing the word twice or undoing the correction stops it.
     Not measured: real fingers on a real phone, other writing styles (e.g. code, other languages). Real-word errors (their/there, form/from) are not corrected.
 20. Memory/time (build machine): model loads in ~150-350 ms, one suggestion lookup ~0.14 ms, ~35 MB heap. Phone numbers are unmeasured.
+
+## v1.3.0: smarter autocorrect + Gboard-style UI (after real-device feedback)
+
+21. **Feedback:** v1.2.0 autocorrect barely worked on real misspellings (e.g. "significant"). A benchmark of 170 real human misspellings (`MisspellingBenchTest`, each tried alone and after "this is very") showed
+    only 22.5% were fixed. Causes: a fixed "unknown word" prior that ignored word length, an error model that treated a wrong vowel or a forgotten double letter like a random slip, single-edit candidate search,
+    frequent misspellings living inside the vocabulary (so they counted as real words), and a bar that showed only the typed word.
+22. **Fixes:** length-aware prior (long unknown strings are unlikely to be real words), human-slip costs (vowel swaps, doubled letters, ie/ei, swapped letters), candidates within two edits for words of 6+ letters,
+    the bar always shows the best corrections (typed word in quotes in the middle when nothing is auto-applied), vocabulary cleaned with a public list of common misspellings (codespell dictionary, CC BY-SA, used only as a build-time filter),
+    regular-looking inflections get a bonus so "affordably" is not "corrected", lone "i" / "i'm" become "I" / "I'm".
+    Result (338 cases incl. misspellings that used to sit inside the vocabulary): fixed correctly 83.4%, fixed wrongly 4.1%, right word shown in the bar 94.1%. Synthetic keyboard slips: 90.7% fixed, 1.9% wrong.
+    Known weak spots: real-word errors (their/there), foreign words and slang that is not in the vocabulary get "corrected" (about a quarter of rare tokens), "colleague"/"liaison"/"tongue" style words with several unusual letters.
+23. **UI rework:** chevron opens separate pills (Clipboard, Text editing, Themes, Voice, One-handed, Settings); each opens its own panel with a header; Gboard-like arrow pad; clipboard as cards.
+    Row height 52 dp (was 46), bottom gap default 10 dp, and the keyboard pads itself by the navigation-bar inset when the window reports one. Not verified on a phone: the inset behaviour and the real key size feel.
+24. Long-press on the full stop now shows only `!` `.` `?` (comma unchanged), as requested. Floating keyboard and per-pill resize are not implemented.

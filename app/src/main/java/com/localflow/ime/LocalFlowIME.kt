@@ -100,7 +100,7 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
             (cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_URI ||
                 v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_FILTER)) ||
             (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
-        selectMode = false; editor.reset()
+        selectMode = false; root?.setSelecting(false); editor.reset()
         if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME) root?.typing?.openSymbols()
         else root?.typing?.resetPage()
         scope.launch {
@@ -208,6 +208,19 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
     // ==================================================================================================
 
     override fun onSelectMode(on: Boolean) { selectMode = on }
+
+    override fun onClearClips() { clips.clear(); root?.setClips(emptyList()) }
+
+    override fun onThemeChosen(name: String) = saveConfig(kb.copy(themeName = name))
+
+    override fun onCycleOneHanded() {
+        saveConfig(kb.copy(oneHanded = when (kb.oneHanded) { "off" -> "left"; "left" -> "right"; else -> "off" }))
+    }
+
+    private fun saveConfig(n: KbConfig) {
+        kb = n; root?.applyConfig(n)
+        scope.launch { SettingsRepo.setKb(this@LocalFlowIME, n) }
+    }
 
     override fun onPasteClip(text: String) { editor.forgetLast(); currentInputConnection?.commitText(text, 1) }
 

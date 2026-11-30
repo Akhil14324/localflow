@@ -27,8 +27,7 @@ class LmEvalTest {
 
     @Test fun evaluate() {
         assumeTrue(evalFile.exists() && lmFile.exists())
-        for ((m, a) in listOf(1f to 1.5f)) { Predictor.MARGIN = m; Predictor.AMBIGUITY = a; runEval("margin=$m ambiguity=$a") }
-        Predictor.MARGIN = 1f; Predictor.AMBIGUITY = 1.5f
+        runEval("margin=${Predictor.MARGIN} ambiguity=${Predictor.AMBIGUITY}")
     }
 
     private fun runEval(tag: String) {
@@ -79,7 +78,7 @@ class LmEvalTest {
             val w = m.value; if (w.length < 4 || lm.contains(w.lowercase()) || w.lowercase() in setOf("dont","cant","thats","whats","isnt","doesnt","didnt","couldnt","wouldnt","shouldnt","arent","wasnt","werent","havent","hasnt","youre","theyre","theres","wont")) continue
             noov++
             val fix = pred.autocorrect(text.substring(0, m.range.last + 1))
-            if (fix != null) { changed++; if (oovChanges.size < 25) oovChanges.add("${w}->${fix.replacement}") }
+            if (fix != null) { changed++; if (oovChanges.size < 60) oovChanges.add("${w}->${fix.replacement}") }
         }
         val t1 = System.currentTimeMillis()
         var calls = 0
@@ -87,12 +86,12 @@ class LmEvalTest {
         val perStripMs = (System.currentTimeMillis() - t1) / calls.toDouble()
 
         println("LM load ${loadMs} ms, vocab ${lm.vocabSize}, strip() avg %.2f ms".format(perStripMs))
-        println("NEXTWORD n=$nn top1=%.1f%% top3=%.1f%%".format(100.0 * top1 / nn, 100.0 * top3 / nn))
-        println("COMPLETE(2 letters) n=$nc top1=%.1f%% top3=%.1f%%".format(100.0 * c1 / nc, 100.0 * c3 / nc))
+        if (System.getenv("TUNE") != "1") println("NEXTWORD n=$nn top1=%.1f%% top3=%.1f%%".format(100.0 * top1 / nn, 100.0 * top3 / nn))
+        if (System.getenv("TUNE") != "1") println("COMPLETE(2 letters) n=$nc top1=%.1f%% top3=%.1f%%".format(100.0 * c1 / nc, 100.0 * c3 / nc))
         println("AUTOCORRECT n=$na fixedRight=%.1f%% fixedWrong=%.1f%% leftAlone=%.1f%%".format(100.0 * fixedRight / na, 100.0 * fixedWrong / na, 100.0 * left / na))
         println("  wrong: $wrong"); println("  missed: $missed")
         assert(top3 * 100.0 / nn >= 30) { "next-word top3 too low" }
         assert(fixedRight * 100.0 / na >= 75 && fixedWrong * 100.0 / na <= 4) { "autocorrect quality dropped" }
-        println("OOV tokens n=$noov changed=%.1f%%  e.g. $oovChanges".format(100.0 * changed / maxOf(1, noov)))
+        println("OOV changed=%.1f%%".format(100.0 * changed / maxOf(1, noov)) + (if (System.getenv("TUNE") != "1") "  e.g. $oovChanges" else ""))
     }
 }

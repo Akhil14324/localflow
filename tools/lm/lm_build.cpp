@@ -56,19 +56,20 @@ static bool known(const string& w) {
     if (dictSet.count(w)) return true;
     size_t n = w.size(); if (n < 4) return false;
     auto ends = [&](const char* suf) { string t(suf); return n > t.size() + 2 && w.compare(n - t.size(), t.size(), t) == 0; };
-    auto stems = [&](size_t cut) { string b = w.substr(0, n - cut); if (has3(b) || has3(b + "e")) return true; if (b.size() > 3 && b[b.size() - 1] == b[b.size() - 2] && has3(b.substr(0, b.size() - 1))) return true; if (b.size() > 3 && b.back() == 'i' && has3(b.substr(0, b.size() - 1) + "y")) return true; return false; };
+    // stem check; plural -s/-es may use short stems, everything else needs a stem of 4+ letters; a dropped final "e" is only restored for -ed/-ing/-er/-est/-able
+    auto stems = [&](size_t cut, bool restoreE, size_t minStem) { string b = w.substr(0, n - cut); if (b.size() < minStem) return false; if (has3(b) && b.size() >= minStem) return true; if (restoreE && has3(b + "e")) return true; if (b.size() > 3 && b[b.size() - 1] == b[b.size() - 2] && has3(b.substr(0, b.size() - 1))) return true; if (b.size() > 3 && b.back() == 'i' && has3(b.substr(0, b.size() - 1) + "y")) return true; return false; };
     if (ends("ies") && has3(w.substr(0, n - 3) + "y")) return true;
-    if (ends("es") && stems(2)) return true;
-    if (ends("s") && !ends("ss") && stems(1)) return true;
-    if (ends("ed") && stems(2)) return true;
-    if (ends("ing") && stems(3)) return true;
-    if (ends("ly") && stems(2)) return true;
-    if (ends("ers") && stems(3)) return true;
-    if (ends("er") && stems(2)) return true;
-    if (ends("est") && stems(3)) return true;
-    if (ends("ness") && stems(4)) return true;
-    if (ends("ment") && stems(4)) return true;
-    if (ends("able") && stems(4)) return true;
+    if (ends("es") && stems(2, false, 3)) return true;
+    if (ends("s") && !ends("ss") && stems(1, false, 3)) return true;
+    if (ends("ed") && stems(2, true, 4)) return true;
+    if (ends("ing") && stems(3, true, 4)) return true;
+    if (ends("ly") && stems(2, false, 4)) return true;
+    if (ends("ers") && stems(3, true, 4)) return true;
+    if (ends("er") && stems(2, true, 4)) return true;
+    if (ends("est") && stems(3, true, 4)) return true;
+    if (ends("ness") && stems(4, false, 4)) return true;
+    if (ends("ment") && stems(4, false, 4)) return true;
+    if (ends("able") && stems(4, true, 4)) return true;
     return false;
 }
 
@@ -95,10 +96,13 @@ int main(int argc, char** argv) {
     vector<pair<string, double>> words(uni.begin(), uni.end());
     sort(words.begin(), words.end(), [](auto& a, auto& b) { return a.second != b.second ? a.second > b.second : a.first < b.first; });
     { const char* dp = getenv("DICT"); if (dp) { ifstream df(dp); string w; while (getline(df, w)) dictSet[w] = 1; } }
+    unordered_map<string,int> misspell; { const char* mp = getenv("MISSPELL"); if (mp) { ifstream mf(mp); string w; while (getline(mf, w)) misspell[w] = 1; } }
     long nonDictMin = getenv("NONDICT_MIN") ? atol(getenv("NONDICT_MIN")) : 150;
     vector<pair<string, double>> vocab;
     for (auto& w : words) {
-        if (!dictSet.empty() && !known(w.first) && w.first.find('\'') == string::npos && w.second < nonDictMin) continue; if ((int)vocab.size() >= maxVocab) break; if (w.second < minUni) break;
+        if (!dictSet.empty() && !known(w.first) && w.first.find('\'') == string::npos && w.second < nonDictMin) continue;
+        if ((int)vocab.size() >= maxVocab) break; if (w.second < minUni) break;
+        if (misspell.count(w.first) && !dictSet.count(w.first)) continue;      // listed common misspelling that is not an English word
         // drop obvious junk: single letters other than a / i, and 2-letter non-words are kept only if frequent enough (handled by minUni)
         if (w.first.size() == 1 && w.first != "a" && w.first != "i") continue;
         vocab.push_back(w); }
@@ -111,7 +115,7 @@ int main(int argc, char** argv) {
             if (!known(w.first) && w.first.find('\'') == string::npos) {
                 const string& x = w.first; size_t n = x.size();
                 auto chk = [&](const string& y) { auto it = cnt.find(y); if (it != cnt.end() && (it->second >= 400 * w.second || (w.second < 60 && it->second >= 25 * w.second))) typo = true; };
-                for (size_t i = 0; i < n && !typo; i++) { chk(x.substr(0, i) + x.substr(i + 1)); if (i + 1 < n) { string y = x; swap(y[i], y[i + 1]); chk(y); } for (char c = 'a'; c <= 'z' && !typo; c++) { string y = x; y[i] = c; chk(y); chk(x.substr(0, i) + c + x.substr(i)); } }
+                for (size_t i = 0; i < n && !typo; i++) { chk(x.substr(0, i) + x.substr(i + 1)); if (i + 1 < n) { string y = x; swap(y[i], y[i + 1]); auto it = cnt.find(y); if (it != cnt.end() && it->second >= 30 * w.second) typo = true; } for (char c = 'a'; c <= 'z' && !typo; c++) { string y = x; y[i] = c; chk(y); chk(x.substr(0, i) + c + x.substr(i)); } }
                 for (char c = 'a'; c <= 'z' && !typo; c++) chk(x + c);
             }
             if (typo) dropped++; else keep.push_back(w);

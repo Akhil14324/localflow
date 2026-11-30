@@ -47,7 +47,8 @@ dot-product instructions do not crash.
 - QWERTY with number row, symbol pages, long-press accents/numbers, shift + caps lock, double-space full stop, auto-capitalise.
 - **Glide typing** (shape matching against a bundled 20,000-word list) with up to 3 alternative words in the suggestion bar; word suggestions while tapping.
 - **Space bar cursor**: slide on the space bar to move the cursor; turn on *Select* in the edit panel to select text while sliding.
-- **Edit panel** (pencil icon): select all, cut, copy, paste, undo, redo, arrows, home/end, delete word, and clipboard history (last 15 copied items, kept in memory only, never written to disk).
+- **Gboard-style toolbar:** tap the chevron `>` to open separate pills: **Clipboard** (cards, tap to paste, trash to clear; last 15 copied items, memory only), **Text editing** (arrow pad with Select, select all, copy, cut, paste, undo, redo, home/end, delete word), **Themes** (one-tap switch), **Voice**, **One-handed** and **Settings**.
+- Long-press the full stop: `!` on the left, `.` in the middle, `?` on the right.
 - **Voice**: mic key on the bottom row (hold to dictate), or the voice panel (toolbar mic icon). Same offline Whisper engine as before.
 - **Themes and customisation** (Keyboard tab, with a live typeable preview): 7 themes incl. pure-black AMOLED, every colour editable, key size/gap/corner/border, font and text size, one-handed mode, vibration strength, click sound, long-press delay, glide trail, toolbar buttons and more.
 - **Predictions (offline language model, 71,000 words, trigrams):** next-word suggestions, completions that use the previous words, and
