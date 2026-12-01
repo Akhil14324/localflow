@@ -4,6 +4,9 @@
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Optional: only used if the user turns on "show my latest screenshot in the keyboard". Requested at that moment, never automatically. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Privacy proof: this app must never be able to reach the network. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 

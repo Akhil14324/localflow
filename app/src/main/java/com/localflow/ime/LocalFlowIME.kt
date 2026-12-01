@@ -2,6 +2,7 @@ package com.localflow.ime
 
 import android.Manifest
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ComponentCallbacks2
 import android.content.Context
@@ -18,6 +19,13 @@ import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
+import android.graphics.BitmapFactory
+import android.util.Size
+import androidx.core.view.WindowCompat
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.core.view.inputmethod.InputConnectionCompat
+import androidx.core.view.inputmethod.InputContentInfoCompat
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import com.localflow.DictationResult
@@ -51,6 +59,10 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
     private val editor = TextEditor({ currentInputConnection }, { kb }, { DictHolder.predictor }, { DictHolder.decoder }, { DictHolder.user }, { !passwordField && !noSuggest })
     private val clips = ArrayList<String>()
     private var clipListener: ClipboardManager.OnPrimaryClipChangedListener? = null
+    private var freshChip: ClipChip? = null           // newest copied text / screenshot, shown in the suggestion bar
+    private var shots: ScreenshotWatcher? = null
+    private var ignoreNextClip = false
+    private val expireChip = Runnable { freshChip = null; applyChip() }
 
     // voice state
     private var state = KbState.IDLE
@@ -67,23 +79,14 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
         super.onCreate()
         scope.launch {
             prefs = SettingsRepo.get(this@LocalFlowIME)
-            kb = SettingsRepo.getKb(this@LocalFlowIME); root?.applyConfig(kb)
+            applyKbConfig(SettingsRepo.getKb(this@LocalFlowIME))
         }
         scope.launch(Dispatchers.Default) {
             try { DictHolder.load(this@LocalFlowIME) } catch (_: Throwable) {}
             withContext(Dispatchers.Main) { afterEdit() }       // show predictions as soon as the model is ready
         }
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val l = ClipboardManager.OnPrimaryClipChangedListener {
-            try {
-                val c = cm.primaryClip ?: return@OnPrimaryClipChangedListener
-                if (c.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return@OnPrimaryClipChangedListener
-                val s = c.getItemAt(0)?.coerceToText(this)?.toString() ?: return@OnPrimaryClipChangedListener
-                if (s.isBlank() || s.length > 1000) return@OnPrimaryClipChangedListener
-                clips.remove(s); clips.add(0, s); while (clips.size > 15) clips.removeAt(clips.size - 1)  // memory only, never saved
-                root?.setClips(clips.toList())
-            } catch (_: Exception) {}
-        }
+        val l = ClipboardManager.OnPrimaryClipChangedListener { onClipChanged(cm) }
         clipListener = l; cm.addPrimaryClipChangedListener(l)
     }
 
@@ -94,6 +97,7 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         passwordField = isPasswordField(info)
+        applyChip(); updateScreenshotWatcher(); applyWindowColors()
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
         val v = info.inputType and InputType.TYPE_MASK_VARIATION
         noSuggest = passwordField || cls != InputType.TYPE_CLASS_TEXT && cls != 0 ||
@@ -106,7 +110,7 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
         scope.launch {
             prefs = SettingsRepo.get(this@LocalFlowIME)
             val k = SettingsRepo.getKb(this@LocalFlowIME)
-            if (k != kb) { kb = k; root?.applyConfig(k) }
+            if (k != kb) applyKbConfig(k)
             refreshIdleState(); afterEdit()
         }
         if (state != KbState.TRANSCRIBING) { if (state == KbState.RECORDING) cancelRecording(); refreshIdleState() }
@@ -133,6 +137,7 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
     }
 
     override fun onDestroy() {
+        shots?.stop(); main.removeCallbacks(expireChip)
         DictHolder.user?.saveIfDirty(force = true)
         cancelRecording()
         clipListener?.let { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).removePrimaryClipChangedListener(it) }
@@ -217,12 +222,110 @@ class LocalFlowIME : InputMethodService(), KeyboardHost {
         saveConfig(kb.copy(oneHanded = when (kb.oneHanded) { "off" -> "left"; "left" -> "right"; else -> "off" }))
     }
 
+    // ==================================================================================================
+    // Fresh clipboard item / screenshot in the suggestion bar, window colours
+    // ==================================================================================================
+
+    private fun applyKbConfig(k: KbConfig) {
+        kb = k; root?.applyConfig(k)
+        applyChip(); updateScreenshotWatcher(); applyWindowColors()
+    }
+
+    /** Colours the system navigation bar under the keyboard like the keyboard itself (otherwise it stays white). */
+    private fun applyWindowColors() {
+        val w = window?.window ?: return
+        val bg = kb.theme.background
+        try {
+            w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            w.navigationBarColor = bg
+            if (Build.VERSION.SDK_INT >= 28) w.navigationBarDividerColor = bg
+            if (Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false
+            WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightNavigationBars = contrastOn(bg) == 0xFF000000.toInt()
+        } catch (_: Throwable) {}
+    }
+
+    private fun onClipChanged(cm: ClipboardManager) {
+        try {
+            if (ignoreNextClip) { ignoreNextClip = false; return }
+            val c = cm.primaryClip ?: return
+            if (c.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return
+            val item = c.getItemAt(0) ?: return
+            val d = c.description
+            val image = (0 until d.mimeTypeCount).map { d.getMimeType(it) }.firstOrNull { it.startsWith("image/") }
+            val uri = item.uri
+            if (image != null && uri != null) { showChip(ClipChip.Image(uri, image, "Copied image", System.currentTimeMillis())); return }
+            val s = item.coerceToText(this)?.toString() ?: return
+            if (s.isBlank() || s.length > 1000) return
+            clips.remove(s); clips.add(0, s); while (clips.size > 15) clips.removeAt(clips.size - 1)     // memory only, never saved
+            root?.setClips(clips.toList())
+            showChip(ClipChip.Text(s, System.currentTimeMillis()))
+        } catch (_: Exception) {}
+    }
+
+    private fun showChip(c: ClipChip) {
+        freshChip = c
+        main.removeCallbacks(expireChip); main.postDelayed(expireChip, ClipChip.LIFETIME_MS)
+        applyChip()
+        if (c is ClipChip.Image) scope.launch(Dispatchers.IO) {
+            val bmp = try {
+                if (Build.VERSION.SDK_INT >= 29) contentResolver.loadThumbnail(c.uri, Size(192, 192), null)
+                else contentResolver.openInputStream(c.uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 8 }) }
+            } catch (_: Exception) { null }
+            c.thumb = bmp
+            withContext(Dispatchers.Main) { if (freshChip === c) applyChip() }
+        }
+    }
+
+    private fun applyChip() {
+        val c = freshChip
+        val visible = c != null && kb.clipChip && !passwordField && (c !is ClipChip.Image || true)
+        root?.setClipChip(if (visible) c else null)
+    }
+
+    private fun dismissChip() { freshChip = null; main.removeCallbacks(expireChip); applyChip() }
+
+    override fun onClipChipDismissed() = dismissChip()
+
+    override fun onClipChip(chip: ClipChip) {
+        val ic = currentInputConnection ?: return
+        when (chip) {
+            is ClipChip.Text -> { editor.forgetLast(); ic.commitText(chip.text, 1); dismissChip() }
+            is ClipChip.Image -> commitImage(chip)
+        }
+    }
+
+    private fun commitImage(chip: ClipChip.Image) {
+        val ic = currentInputConnection; val info = currentInputEditorInfo
+        if (ic == null || info == null) return
+        val accepted = EditorInfoCompat.getContentMimeTypes(info).any { ClipDescription.compareMimeTypes(chip.mime, it) }
+        if (!accepted) {
+            // the app has no picture input: put the picture on the clipboard so it can be pasted by hand
+            try { ignoreNextClip = true; (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newUri(contentResolver, chip.label, chip.uri)) } catch (_: Exception) { ignoreNextClip = false }
+            flash("This app can't take pictures here - copied, paste it manually")
+            return
+        }
+        val ok = InputConnectionCompat.commitContent(ic, info, InputContentInfoCompat(chip.uri, ClipDescription(chip.label, arrayOf(chip.mime)), null),
+            InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+        if (ok) dismissChip() else flash("The app did not accept the picture")
+    }
+
+    private fun hasMediaPermission(): Boolean {
+        val p = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+        return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun updateScreenshotWatcher() {
+        val wanted = kb.clipChip && kb.screenshotChip && hasMediaPermission()
+        if (wanted && shots == null) shots = ScreenshotWatcher(this) { chip -> main.post { showChip(chip) } }.also { it.start() }
+        else if (!wanted) { shots?.stop(); shots = null }
+    }
+
     private fun saveConfig(n: KbConfig) {
-        kb = n; root?.applyConfig(n)
+        applyKbConfig(n)
         scope.launch { SettingsRepo.setKb(this@LocalFlowIME, n) }
     }
 
-    override fun onPasteClip(text: String) { editor.forgetLast(); currentInputConnection?.commitText(text, 1) }
+    override fun onPasteClip(text: String) { editor.forgetLast(); currentInputConnection?.commitText(text, 1); (freshChip as? ClipChip.Text)?.let { if (it.text == text) dismissChip() } }
 
     private fun contextOrCtrl(menuId: Int, keyCode: Int) {
         val ic = currentInputConnection ?: return

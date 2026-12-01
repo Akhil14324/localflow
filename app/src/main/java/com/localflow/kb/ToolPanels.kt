@@ -57,20 +57,23 @@ class TextEditPanelView(ctx: Context, private val host: KeyboardHost) : LinearLa
         v.forEach { (view, w) -> addView(view, LayoutParams(0, LayoutParams.MATCH_PARENT, w).apply { setMargins(m, m, m, m) }) }
     }
 
+    private fun spacer() = View(context)
+
+    /** Plus-shaped arrow pad with Select in the middle on the left; Select all / Copy / Cut / Paste / Delete on the right. */
     private fun build() {
         removeAllViews()
         setBackgroundColor(cfg.theme.background)
         fun act(a: EditAction) = { host.onEditAction(a) }
         val pad = LinearLayout(context).apply { orientation = VERTICAL }
         val sel = key("Select") { selecting = !selecting; host.onSelectMode(selecting); styleSelect() }; selectBtn = sel
-        pad.addView(row(key("Home", act = act(EditAction.HOME)) to 1f, key(icon = R.drawable.ic_arrow_up, repeat = true, act = act(EditAction.UP)) to 1f, key("End", act = act(EditAction.END)) to 1f), LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        pad.addView(row(spacer() to 1f, key(icon = R.drawable.ic_arrow_up, repeat = true, act = act(EditAction.UP)) to 1f, spacer() to 1f), LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         pad.addView(row(key(icon = R.drawable.ic_arrow_left, repeat = true, act = act(EditAction.LEFT)) to 1f, sel to 1f, key(icon = R.drawable.ic_arrow_right, repeat = true, act = act(EditAction.RIGHT)) to 1f), LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        pad.addView(row(key("Undo", act = act(EditAction.UNDO)) to 1f, key(icon = R.drawable.ic_arrow_down, repeat = true, act = act(EditAction.DOWN)) to 1f, key("Redo", act = act(EditAction.REDO)) to 1f), LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        pad.addView(row(spacer() to 1f, key(icon = R.drawable.ic_arrow_down, repeat = true, act = act(EditAction.DOWN)) to 1f, spacer() to 1f), LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         val right = LinearLayout(context).apply { orientation = VERTICAL }
         right.addView(row(key("Select all", act = act(EditAction.SELECT_ALL)) to 1f), LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         right.addView(row(key("Copy", act = act(EditAction.COPY)) to 1f, key("Cut", act = act(EditAction.CUT)) to 1f), LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        right.addView(row(key("Paste", act = act(EditAction.PASTE)) to 1f, key("⌫ word", repeat = true, act = act(EditAction.DELETE_WORD)) to 1f), LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        addView(pad, LayoutParams(0, LayoutParams.MATCH_PARENT, 1.15f).apply { setMargins(dp(4), 0, dp(2), 0) })
+        right.addView(row(key("Paste", act = act(EditAction.PASTE)) to 1f, key(icon = R.drawable.ic_backspace, repeat = true) { host.onBackspace() } to 1f), LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(pad, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(4), 0, dp(2), 0) })
         addView(right, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(2), 0, dp(4), 0) })
         styleSelect()
     }

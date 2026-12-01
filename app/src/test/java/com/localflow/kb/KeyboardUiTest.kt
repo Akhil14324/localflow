@@ -38,6 +38,8 @@ class KeyboardUiTest {
         override fun onClearClips() { log += "CLEARCLIPS" }
         override fun onThemeChosen(name: String) { log += "THEME:$name" }
         override fun onCycleOneHanded() { log += "ONEHAND" }
+        override fun onClipChip(chip: ClipChip) { log += "CHIP:" + ((chip as? ClipChip.Text)?.text ?: "image") }
+        override fun onClipChipDismissed() { log += "CHIPX" }
     }
 
     private fun setup(cfg: KbConfig = KbConfig(), w: Int = 1080): Pair<KeyboardRoot, Rec> {
@@ -237,6 +239,42 @@ class KeyboardUiTest {
         longPress(tv, p, tv.keyWidthPx() * 1.1f); assertEquals(listOf("T:;"), rec.log)     // comma popup keeps its original , and ; choices
     }
 
+    // ---- copied text / screenshot chip in the suggestion bar ---------------------------------------------------------
+    private fun chipOf(root: KeyboardRoot) = root.findViewWithTag<View>("clipChip")
+
+    @Test fun copiedTextChipReplacesSuggestionsWhenNoWordIsBeingTyped() {
+        val (root, _) = setup(); root.setClipChip(ClipChip.Text("Meeting at 5pm in room 204", 0))
+        assertEquals(View.VISIBLE, chipOf(root).visibility)
+        root.setSuggestions(Strip(listOf(Sug("the", Sug.Kind.NEXT), Sug("you", Sug.Kind.NEXT), Sug("I", Sug.Kind.NEXT)), 1))
+        assertEquals("next-word suggestions do not hide it", View.VISIBLE, chipOf(root).visibility)
+    }
+    @Test fun chipHidesWhileAWordIsBeingTyped() {
+        val (root, _) = setup(); root.setClipChip(ClipChip.Text("hello", 0))
+        root.setSuggestions(Strip(listOf(Sug("\u201Cteh\u201D", Sug.Kind.LITERAL, "teh"), Sug("the", Sug.Kind.CORRECTION)), 1))
+        assertEquals(View.GONE, chipOf(root).visibility)
+        root.setSuggestions(Strip(emptyList(), -1)); assertEquals(View.VISIBLE, chipOf(root).visibility)
+    }
+    @Test fun noChipMeansNoChipView() { val (root, _) = setup(); assertEquals(View.GONE, chipOf(root).visibility); root.setClipChip(ClipChip.Text("x", 0)); root.setClipChip(null); assertEquals(View.GONE, chipOf(root).visibility) }
+    @Test fun tappingTheChipPastes() { val (root, rec) = setup(); root.setClipChip(ClipChip.Text("Thanks!", 0)); chipOf(root).performClick(); assertEquals(listOf("CHIP:Thanks!"), rec.log) }
+    @Test fun closeButtonDismisses() { val (root, rec) = setup(); root.setClipChip(ClipChip.Text("Thanks!", 0)); root.findViewWithTag<View>("clipChipClose").performClick(); assertEquals(listOf("CHIPX"), rec.log) }
+    @Test fun imageChipShowsAndIsTappable() {
+        val (root, rec) = setup()
+        val img = ClipChip.Image(android.net.Uri.parse("content://media/external/images/media/1"), "image/png", "Screenshot", 0)
+        img.thumb = android.graphics.Bitmap.createBitmap(40, 80, android.graphics.Bitmap.Config.ARGB_8888)
+        root.setClipChip(img); assertEquals(View.VISIBLE, chipOf(root).visibility); chipOf(root).performClick(); assertEquals(listOf("CHIP:image"), rec.log)
+    }
+    @Test fun chipPreviewIsOneShortLine() {
+        assertEquals("first line", ClipChip.Text("  first line \nsecond line", 0).preview)
+        assertTrue(ClipChip.Text("x".repeat(200), 0).preview.length <= 60)
+    }
+    @Test fun screenshotFileNamesAreRecognised() {
+        assertTrue(ScreenshotWatcher.isScreenshot("Screenshot_20241201-101500.png", null))
+        assertTrue(ScreenshotWatcher.isScreenshot("IMG_0001.png", "Pictures/Screenshots/"))
+        assertTrue(ScreenshotWatcher.isScreenshot("screen_shot-2024.jpg", null))
+        assertFalse(ScreenshotWatcher.isScreenshot("IMG_20241201_101500.jpg", "DCIM/Camera/"))
+        assertFalse(ScreenshotWatcher.isScreenshot(null, null))
+    }
+
     @Test fun renderStatesForReview() {
         val sugg = Strip(listOf(Sug("\u201Csignifcant\u201D", Sug.Kind.LITERAL, "signifcant"), Sug("significant", Sug.Kind.CORRECTION), Sug("significantly", Sug.Kind.COMPLETION)), 1)
         fun fresh(): KeyboardRoot { val (r, _) = setup(); return r }
@@ -244,6 +282,8 @@ class KeyboardUiTest {
         fresh().also { it.setSuggestions(sugg); remeasure(it); screenshot(it, "v2_typing_suggestions") }
         fresh().also { it.showTools(true); remeasure(it); screenshot(it, "v2_pills") }
         fresh().also { it.setMode(KeyboardRoot.Mode.EDIT); remeasure(it); screenshot(it, "v2_text_editing") }
+        fresh().also { it.setClipChip(ClipChip.Text("Meeting at 5pm in room 204, bring the laptop", 0)); remeasure(it); screenshot(it, "v3_chip_text") }
+        fresh().also { val im = ClipChip.Image(android.net.Uri.parse("content://x/1"), "image/png", "Screenshot", 0); im.thumb = android.graphics.Bitmap.createBitmap(60, 120, android.graphics.Bitmap.Config.ARGB_8888).also { b -> android.graphics.Canvas(b).drawColor(0xFF3B82F6.toInt()) }; it.setClipChip(im); remeasure(it); screenshot(it, "v3_chip_image") }
         fresh().also { it.setClips(listOf("Meeting at 5pm in room 204", "https://example.com/a/long/link/that/keeps/going", "+91 98765 43210", "Thanks!")); it.setMode(KeyboardRoot.Mode.CLIPBOARD); remeasure(it); screenshot(it, "v2_clipboard") }
         fresh().also { it.setMode(KeyboardRoot.Mode.THEMES); remeasure(it); screenshot(it, "v2_themes") }
         fresh().also { it.setMode(KeyboardRoot.Mode.VOICE); remeasure(it); screenshot(it, "v2_voice") }

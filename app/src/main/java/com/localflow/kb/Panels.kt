@@ -34,6 +34,8 @@ interface KeyboardHost : TypingHost {
     fun onClearClips()
     fun onThemeChosen(name: String)
     fun onCycleOneHanded()
+    fun onClipChip(chip: ClipChip)
+    fun onClipChipDismissed()
 }
 
 internal fun styledBg(normal: Int, pressed: Int, cornerPx: Float): StateListDrawable {

@@ -38,6 +38,13 @@ class KeyboardRoot(ctx: Context, private val host: KeyboardHost) : FrameLayout(c
     private val slots = Array(3) { TextView(ctx) }
     private var slotItems = arrayOfNulls<Sug>(3)
     private val statusLabel = TextView(ctx)
+    private val chipView = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = GONE; tag = "clipChip"; isClickable = true }
+    private val chipThumb = ImageView(ctx)
+    private val chipText = TextView(ctx)
+    private val chipClose = ImageView(ctx).apply { tag = "clipChipClose"; isClickable = true }
+    private var chip: ClipChip? = null
+    private var lastStrip = Strip(emptyList(), -1)
+    private var voiceBusy = false
     private val micBtn = ImageView(ctx)
     private val pillsScroll = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false }
     private val pillsRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -72,6 +79,19 @@ class KeyboardRoot(ctx: Context, private val host: KeyboardHost) : FrameLayout(c
         statusLabel.setOnClickListener { host.onStatusClick() }
         stripFrame.addView(statusLabel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         pillsScroll.addView(pillsRow)
+        chipThumb.scaleType = ImageView.ScaleType.CENTER_CROP
+        chipThumb.clipToOutline = true
+        chipThumb.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, 6 * d) }
+        }
+        chipText.maxLines = 1; chipText.ellipsize = android.text.TextUtils.TruncateAt.END; chipText.textSize = 15f
+        chipClose.setImageResource(R.drawable.ic_close); chipClose.setPadding(dp(8), dp(8), dp(8), dp(8))
+        chipView.addView(chipThumb, LinearLayout.LayoutParams(dp(30), dp(30)).apply { setMargins(dp(8), 0, dp(8), 0) })
+        chipView.addView(chipText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        chipView.addView(chipClose, LinearLayout.LayoutParams(dp(36), dp(36)))
+        chipView.setOnClickListener { chip?.let { host.onClipChip(it) } }
+        chipClose.setOnClickListener { host.onClipChipDismissed() }
+        stripFrame.addView(chipView, LayoutParams(LayoutParams.MATCH_PARENT, dp(36), Gravity.CENTER_VERTICAL).apply { setMargins(dp(4), 0, dp(4), 0) })
 
         titleText.textSize = 17f; titleText.gravity = Gravity.CENTER_VERTICAL
         titleRow.addView(backBtn, LinearLayout.LayoutParams(dp(46), dp(46)))
@@ -143,6 +163,7 @@ class KeyboardRoot(ctx: Context, private val host: KeyboardHost) : FrameLayout(c
         slots.forEach { it.setTextColor(t.suggestionText); it.typeface = tf; it.textSize = 16f * c.fontPct / 100f }
         statusLabel.typeface = tf; titleText.typeface = tf; titleText.setTextColor(t.keyText)
         listOf(chevron, micBtn, backBtn, actionBtn).forEach { it.setColorFilter(t.specialText) }
+        chipView.background = styledBg(t.key, t.keyPressed, 18 * d); chipText.setTextColor(t.keyText); chipText.typeface = tf; chipClose.setColorFilter(t.hint)
         buildPills()
         typing.applyConfig(c); voicePad.applyConfig(c); editPanel.applyConfig(c); clipPanel.applyConfig(c); themePanel.applyConfig(c)
         overlay.applyTheme(t, c.cornerDp, tf)
@@ -174,6 +195,8 @@ class KeyboardRoot(ctx: Context, private val host: KeyboardHost) : FrameLayout(c
     }
 
     fun setSuggestions(strip: Strip) {
+        lastStrip = strip
+        updateStrip()
         val items = strip.items
         val start = if (items.size == 1) 1 else 0
         slotItems = arrayOfNulls(3)
@@ -191,6 +214,28 @@ class KeyboardRoot(ctx: Context, private val host: KeyboardHost) : FrameLayout(c
     /** Opens/closes the pill row in the top bar. */
     fun showTools(open: Boolean) { toolsOpen = open && mode == Mode.TYPE; updateBar() }
 
+    /** Shows freshly copied text / a screenshot in place of the word suggestions (until the user starts typing a word). */
+    fun setClipChip(c: ClipChip?) {
+        chip = c
+        when (c) {
+            is ClipChip.Text -> { chipText.text = c.preview; chipThumb.setImageResource(R.drawable.ic_clipboard); chipThumb.setColorFilter(cfg.theme.keyText); chipThumb.setPadding(dp(4), dp(4), dp(4), dp(4)) }
+            is ClipChip.Image -> {
+                chipText.text = c.label; chipThumb.setPadding(0, 0, 0, 0)
+                val t = c.thumb
+                if (t != null) { chipThumb.clearColorFilter(); chipThumb.setImageBitmap(t) } else { chipThumb.setImageResource(R.drawable.ic_image); chipThumb.setColorFilter(cfg.theme.keyText); chipThumb.setPadding(dp(4), dp(4), dp(4), dp(4)) }
+            }
+            null -> {}
+        }
+        updateStrip()
+    }
+
+    /** Chip when something fresh was copied and no word is being typed, otherwise the suggestion slots (or the voice status). */
+    private fun updateStrip() {
+        val showChip = chip != null && !voiceBusy && lastStrip.items.none { it.kind != Sug.Kind.NEXT }
+        chipView.visibility = if (showChip) VISIBLE else GONE
+        slotRow.visibility = if (voiceBusy || showChip) INVISIBLE else VISIBLE
+    }
+
     fun setAutoShift(on: Boolean) = typing.setAutoShift(on)
     fun setClips(list: List<String>) = clipPanel.setClips(list)
     fun setSelecting(on: Boolean) = editPanel.setSelecting(on)
@@ -200,7 +245,8 @@ class KeyboardRoot(ctx: Context, private val host: KeyboardHost) : FrameLayout(c
         voicePad.setState(s, msg)
         val show = s == KbState.RECORDING || s == KbState.TRANSCRIBING || s == KbState.ERROR
         statusLabel.visibility = if (show) VISIBLE else GONE
-        slotRow.visibility = if (show) INVISIBLE else VISIBLE
+        voiceBusy = show
+        updateStrip()
         if (show) {
             statusLabel.text = msg ?: if (s == KbState.RECORDING) "Listening..." else "Transcribing..."
             statusLabel.setTextColor(when (s) { KbState.RECORDING -> 0xFFEF4444.toInt(); KbState.ERROR -> 0xFFFCA5A5.toInt(); else -> 0xFFF59E0B.toInt() })

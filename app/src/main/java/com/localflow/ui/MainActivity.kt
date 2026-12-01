@@ -84,6 +84,8 @@ private fun SetupTab() {
     var enabled by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(false) }
     var modelOk by remember { mutableStateOf(false) }
+    var photoOk by remember { mutableStateOf(false) }
+    val mediaPerm = if (android.os.Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
 
     fun refresh() {
         micOk = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -91,9 +93,11 @@ private fun SetupTab() {
         val cur = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
         selected = cur.startsWith(ctx.packageName + "/")
         modelOk = ModelManager.list(ctx).any { it.valid }
+        photoOk = ContextCompat.checkSelfPermission(ctx, mediaPerm) == PackageManager.PERMISSION_GRANTED
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh() }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
+    val photoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
     val scope = rememberCoroutineScope()
     var importMsg by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -117,6 +121,7 @@ private fun SetupTab() {
         StepCard(4, "Import a Whisper model (ggml-base.en-q5_1.bin)", modelOk, "Pick model file") {
             picker.launch(arrayOf("*/*"))
         }
+        StepCard(5, "Optional: show my latest screenshot in the keyboard", photoOk, "Allow photo access") { photoLauncher.launch(mediaPerm) }
         importMsg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         Text("Tip: you can also copy the model with  adb push ggml-base.en-q5_1.bin /sdcard/Android/data/com.localflow/files/models/",
             style = MaterialTheme.typography.bodySmall)

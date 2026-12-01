@@ -74,3 +74,11 @@ NOT verified (needs a real device - see checklist in the hand-off message):
     Whisper's final full stop is dropped unless "End each dictation with a full stop" is on (Voice tab); `?`, `!` and `...` are kept.
     Typing auto-capitalise was verified against real Android text fields: only at the start of a field and after `. ` `? ` `! `. Apps can ask for a capital on every word (name/title fields); that is now ignored unless
     "Capital letter on every word when an app asks" is turned on (Keyboard tab -> Typing).
+
+## v1.4.0: copied text / screenshot chip, simpler editing panel, nav-bar colour
+26. **Copied text or picture in the suggestion bar:** a rounded chip (clipboard icon + one-line preview, or a thumbnail) replaces the next-word suggestions while no word is being typed; tap to paste/insert, X to dismiss; it expires after 3 minutes
+    and is never shown in password fields. Text copies come from the clipboard listener (already kept in memory only). Pictures: copied images (clipboard URI) need no permission; **screenshots** are found with a MediaStore observer and need photo access
+    (READ_MEDIA_IMAGES / READ_EXTERNAL_STORAGE<=32), which is only requested when the user taps "Allow photo access" in the app. Pictures are inserted with `commitContent` when the app accepts images; otherwise the picture is put on the clipboard.
+    Nothing is uploaded (still no INTERNET permission). Not verified on a phone: actual screenshot detection on each OEM's gallery, and which apps accept pictures from keyboards (WhatsApp, Telegram and Gmail do on Gboard).
+27. **Editing panel simplified** to a plus-shaped arrow pad with Select in the middle plus Select all / Copy / Cut / Paste / Backspace; Home, End, Undo, Redo and delete-word buttons removed from the UI (the actions remain in code).
+28. **Navigation bar under the keyboard** was white because the keyboard never set the window's navigation-bar colour. It is now set to the keyboard background (with matching light/dark icons). Not verified on a phone; some OEM skins ignore the request.

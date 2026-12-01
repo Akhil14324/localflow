@@ -46,6 +46,8 @@ private class PreviewHost(private val text: MutableState<String>, private val sh
     override fun onClearClips() {}
     override fun onThemeChosen(name: String) {}
     override fun onCycleOneHanded() {}
+    override fun onClipChip(chip: ClipChip) {}
+    override fun onClipChipDismissed() {}
 }
 
 @Composable
@@ -58,12 +60,15 @@ fun KeyboardTab() {
         withContext(Dispatchers.Default) { try { DictHolder.load(ctx) } catch (_: Exception) {} }
     }
     val cfg = loaded ?: return Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-    KeyboardSettings(cfg) { n -> loaded = n; scope.launch { SettingsRepo.setKb(ctx, n) } }
+    val mediaPerm = if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_IMAGES else android.Manifest.permission.READ_EXTERNAL_STORAGE
+    var granted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(ctx, mediaPerm) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted = it }
+    KeyboardSettings(cfg, granted, { launcher.launch(mediaPerm) }) { n -> loaded = n; scope.launch { SettingsRepo.setKb(ctx, n) } }
 }
 
 /** Stateless settings screen: shows [cfg] and reports every change through [onChange]. */
 @Composable
-fun KeyboardSettings(cfg: KbConfig, onChange: (KbConfig) -> Unit) {
+fun KeyboardSettings(cfg: KbConfig, mediaGranted: Boolean = true, onRequestMedia: () -> Unit = {}, onChange: (KbConfig) -> Unit) {
     fun update(n: KbConfig) = onChange(n)
     val typed = remember { mutableStateOf("") }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -154,6 +159,12 @@ fun KeyboardSettings(cfg: KbConfig, onChange: (KbConfig) -> Unit) {
             SwitchRow("Show the glide trail", null, cfg.trail) { update(cfg.copy(trail = it)) }
             if (cfg.trail) SliderRow("Trail thickness", cfg.trailDp, 2..14, " dp") { update(cfg.copy(trailDp = it)) }
             SwitchRow("Add a space after a glided word", null, cfg.glideSpace) { update(cfg.copy(glideSpace = it)) }
+        }
+
+        Section("Copied text & screenshots") {
+            SwitchRow("Show what I just copied in the suggestion bar", "Tap it to paste. It disappears after 3 minutes or when you start typing a word", cfg.clipChip) { update(cfg.copy(clipChip = it)) }
+            if (cfg.clipChip) SwitchRow("Include my latest screenshot", "Shows a thumbnail you can tap to send. Needs photo access; pictures never leave the phone", cfg.screenshotChip) { update(cfg.copy(screenshotChip = it)) }
+            if (cfg.clipChip && cfg.screenshotChip && !mediaGranted) OutlinedButton(onClick = onRequestMedia) { Text("Allow photo access") }
         }
 
         Section("Space bar cursor") {
