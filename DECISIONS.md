@@ -82,3 +82,7 @@ NOT verified (needs a real device - see checklist in the hand-off message):
     Nothing is uploaded (still no INTERNET permission). Not verified on a phone: actual screenshot detection on each OEM's gallery, and which apps accept pictures from keyboards (WhatsApp, Telegram and Gmail do on Gboard).
 27. **Editing panel simplified** to a plus-shaped arrow pad with Select in the middle plus Select all / Copy / Cut / Paste / Backspace; Home, End, Undo, Redo and delete-word buttons removed from the UI (the actions remain in code).
 28. **Navigation bar under the keyboard** was white because the keyboard never set the window's navigation-bar colour. It is now set to the keyboard background (with matching light/dark icons). Not verified on a phone; some OEM skins ignore the request.
+
+## Deprecation
+29. **LocalFlow is deprecated and no longer developed** (decision by the owner). v1.4.0 is the final release. The README carries a deprecation notice. Nothing was deleted: source, build tools (`tools/lm`), tests and all released APKs remain as they were.
+    Known open items at the time of deprecation: floating keyboard not built; screenshot chip, navigation-bar colouring and keyboard height/bottom gap never verified on a real phone; real-word spelling errors (their/there) not corrected; no GitHub repository was ever created (the container's GitHub login was invalid).

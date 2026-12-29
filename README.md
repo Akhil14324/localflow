@@ -1,3 +1,10 @@
+> ## DEPRECATED - this project is discontinued
+>
+> LocalFlow is **no longer maintained**. The last release is **v1.4.0**. There will be no further features, fixes or security updates.
+> The source stays here as-is for reference. If you keep using it, you do so at your own risk: it was only ever tested with simulated touches
+> and desktop test harnesses, not broadly on real phones (see `DECISIONS.md` for exactly what was and was not verified).
+> Your data stays on your phone: the app has no internet permission. Learned words and the clipboard history are local; uninstalling the app removes them.
+
 # LocalFlow - offline typing + voice keyboard for Android
 
 A full keyboard (QWERTY, glide typing, themes, cursor control, copy/paste panel) with built-in offline voice dictation:
